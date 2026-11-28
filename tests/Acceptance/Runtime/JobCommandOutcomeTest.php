@@ -179,6 +179,38 @@ final class JobCommandOutcomeTest extends TestCase
     }
 
     /** @return iterable<string, array{int, string}> */
+    public static function preSendFailures(): iterable
+    {
+        yield 'dns' => [6, 'cURL error 6: Could not resolve host: camunda'];
+        yield 'refused' => [7, 'cURL error 7: Failed to connect to camunda port 8080: Connection refused'];
+        yield 'tls handshake' => [35, 'cURL error 35: OpenSSL SSL_connect: SSL_ERROR_SYSCALL'];
+        yield 'connect timeout' => [28, 'cURL error 28: Connection timed out after 5001 milliseconds'];
+    }
+
+    /** A connection that failed before send was not applied: it surfaces, no failJob, no warning. */
+    #[DataProvider('preSendFailures')]
+    public function testPreSendTransportFailureOnCompletionSurfaces(int $errno, string $message): void
+    {
+        $failure = static fn (RequestInterface $request): ConnectException => new ConnectException(
+            $message,
+            $request,
+            null,
+            ['errno' => $errno],
+        );
+        $worker = $this->client([JobFixtures::activation('7'), $failure])
+            ->createJobWorker($this->options());
+
+        try {
+            $worker->pollOnce(static fn (): array => []);
+            self::fail('Expected ApiException');
+        } catch (ApiException $e) {
+            self::assertSame(0, $e->getCode());
+        }
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'no retry, no failJob');
+        self::assertSame([], $this->warnings);
+    }
+
+    /** @return iterable<string, array{int, string}> */
     public static function notAppliedStatuses(): iterable
     {
         yield '503 without RESOURCE_EXHAUSTED' => [503, 'SERVICE_UNAVAILABLE'];

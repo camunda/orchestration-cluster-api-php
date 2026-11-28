@@ -250,7 +250,8 @@ final class JobWorker
      *   sent): the command may have been applied, so no follow-up `failJob` is sent. Logged
      *   as a warning; if the command was not applied, the job's lease timeout re-activates it.
      *
-     * Any other failure (e.g. `429`/`503`: the command was not applied)
+     * Any other failure (e.g. `429`/`503`, or a connection that failed before send: the
+     * command was not applied)
      * is not handled here and keeps propagating.
      */
     private function absorbJobCommandFailure(\Throwable $failure, ActivatedJobResult $job): bool
@@ -266,6 +267,12 @@ final class JobWorker
 
             return false;
         }
+        if ($status === 0 && self::isPreSendTransportFailure($failure)) {
+            // The connection failed before the request was sent (DNS, refused, TLS
+            // handshake, connect timeout): the command was certainly not applied, so
+            // this is not an unknown outcome and keeps propagating.
+            return false;
+        }
         if (\in_array($status, [0, 500, 502, 504], true)) {
             $this->warn(sprintf(
                 'Job %s: job command outcome unknown (%s); the job may have completed, otherwise it will time out and be re-activated',
@@ -277,6 +284,26 @@ final class JobWorker
         }
 
         return false;
+    }
+
+    /**
+     * Whether a no-response failure is known to have happened before the request was sent.
+     *
+     * The generated client wraps Guzzle's ConnectException in an ApiException with code 0 and
+     * no previous exception, so the curl error in the message is the only context left.
+     * curl errors 5/6 (proxy/host not resolved), 7 (connection refused), 35/60 (TLS
+     * handshake / certificate) and a connect-phase timeout (28 "Connection/Resolving timed
+     * out") fail before send. Anything else (e.g. 28 "Operation timed out", 52, 56) stays
+     * an unknown outcome.
+     */
+    private static function isPreSendTransportFailure(ApiException $failure): bool
+    {
+        $message = $failure->getMessage();
+        if (preg_match('/cURL error (5|6|7|35|60)\b/', $message) === 1) {
+            return true;
+        }
+
+        return preg_match('/cURL error 28\b.*\b(Connection|Resolving) timed out/i', $message) === 1;
     }
 
     private function warn(string $message): void
