@@ -220,6 +220,13 @@ final class JobWorker
             // The handler asked for a terminal action, caught its failure and returned.
             // That action's outcome may be unknown (e.g. a 504), so auto-completing would
             // replay or replace it. Leave the job to the lease timeout instead.
+            $failure = $action->interruptedActionFailure();
+            if ($failure instanceof ApiException && !$failure instanceof RetryExhaustedException
+                && $failure->getCode() === 404) {
+                $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', (string) $job->getJobKey()));
+
+                return;
+            }
             $this->warn(sprintf(
                 'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
                 (string) $job->getJobKey(),

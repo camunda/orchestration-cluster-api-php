@@ -121,6 +121,32 @@ final class JobCommandOutcomeTest extends TestCase
         }
     }
 
+    public function testCaught404OfAnExplicitActionWarnsJobNotFoundAndIsNotAutoCompleted(): void
+    {
+        foreach (['complete', 'fail', 'error'] as $method) {
+            $this->requests = [];
+            $this->warnings = [];
+            $this->client([JobFixtures::activation('7'), JobFixtures::problem(404, 'NOT_FOUND')])
+                ->createJobWorker($this->options())
+                ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): null {
+                    try {
+                        match ($method) {
+                            'complete' => $action->complete(),
+                            'fail' => $action->fail(1, 'x'),
+                            default => $action->error('E'),
+                        };
+                    } catch (ApiException) {
+                    }
+
+                    return null;
+                });
+
+            self::assertCount(2, $this->paths(), $method);
+            self::assertCount(1, $this->warnings, $method);
+            self::assertStringContainsString('job not found', implode("\n", $this->warnings), $method);
+        }
+    }
+
     public function testCaughtUnknownOutcomeOfAnExplicitActionIsNotAutoCompleted(): void
     {
         foreach (['complete', 'error'] as $method) {
