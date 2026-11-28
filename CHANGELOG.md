@@ -1,3 +1,10 @@
+# [11.0.0-alpha.7](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.6...v11.0.0-alpha.7) (2026-11-28)
+
+
+### Bug Fixes
+
+* **worker:** retry job commands only when not applied; no failJob after unknown outcome ([#194](https://github.com/camunda/orchestration-cluster-api-php/issues/194)) ([18c1b23](https://github.com/camunda/orchestration-cluster-api-php/commit/18c1b23c91d079ad91aa29f966a821791c1e9446)), closes [#193](https://github.com/camunda/orchestration-cluster-api-php/issues/193) [#193](https://github.com/camunda/orchestration-cluster-api-php/issues/193) [#193](https://github.com/camunda/orchestration-cluster-api-php/issues/193) [#193](https://github.com/camunda/orchestration-cluster-api-php/issues/193) [#193](https://github.com/camunda/orchestration-cluster-api-php/issues/193)
+
 # [11.0.0-alpha.6](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.5...v11.0.0-alpha.6) (2026-11-23)
 
 
