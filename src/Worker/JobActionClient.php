@@ -27,6 +27,9 @@ final class JobActionClient
     /** True while a terminal-action request is in flight; still true if it threw. */
     private bool $actionInFlight = false;
 
+    /** The exception the interrupted terminal-action request threw, if any. */
+    private ?\Throwable $actionFailure = null;
+
     public function __construct(
         private readonly JobApi $jobApi,
         private readonly ActivatedJobResult $job,
@@ -124,6 +127,19 @@ final class JobActionClient
     }
 
     /**
+     * The exception thrown by the interrupted terminal-action request, if any.
+     *
+     * The worker classifies this rather than whatever the handler rethrew, so a handler
+     * that wraps the failure (e.g. in a RuntimeException) is treated the same way.
+     *
+     * @internal
+     */
+    public function interruptedActionFailure(): ?\Throwable
+    {
+        return $this->actionInFlight ? $this->actionFailure : null;
+    }
+
+    /**
      * Send a terminal-action request, recording whether it was interrupted.
      *
      * The flag is set only while the request is on the wire. Anything thrown while the
@@ -150,9 +166,12 @@ final class JobActionClient
     private function send(\Closure $request): void
     {
         $this->actionInFlight = true;
+        $this->actionFailure = null;
         try {
             $request($this->jobApi, $this->jobKey());
         } catch (ApiException|AuthenticationException $interrupted) {
+            $this->actionFailure = $interrupted;
+
             throw $interrupted;
         } catch (\Throwable $throwable) {
             $this->actionInFlight = false;
