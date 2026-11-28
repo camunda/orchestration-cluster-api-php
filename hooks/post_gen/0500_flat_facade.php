@@ -112,14 +112,15 @@ return static function (array $ctx): void {
 
 PHP;
             }
-            // Optional tenantIds array (activateJobs): with tenantFilter PROVIDED
-            // (or unset) and no tenant ids, activate for the default tenant(s).
-            // ASSIGNED is left alone — the server ignores tenantIds there.
+            // Optional tenantIds array (activateJobs, activateProbes): with
+            // tenantFilter PROVIDED (or unset) and no tenant ids, activate for the
+            // default tenant(s). ASSIGNED is left alone — the server ignores
+            // tenantIds there.
             if ($meta !== null && $meta['tenantIds']) {
-                if (preg_match('/\$jobActivationRequest\b/', $m[3]) !== 1) {
-                    throw new \RuntimeException("{$name}: optional tenantIds body without a \$jobActivationRequest parameter; extend 0500_flat_facade");
+                if (preg_match('/\\$(\\w+ActivationRequest)\\b/', $m[3], $bodyVar) !== 1) {
+                    throw new \RuntimeException("{$name}: optional tenantIds body without an \\$...ActivationRequest parameter; extend 0500_flat_facade");
                 }
-                $tenantInjection = <<<'PHP'
+                $tenantInjection = str_replace('$jobActivationRequest', '$' . $bodyVar[1], <<<'PHP'
         $tenantFilter = $jobActivationRequest->getTenantFilter();
         if (($tenantFilter === null || $tenantFilter === \Camunda\Orchestration\Api\Model\TenantFilterEnum::PROVIDED)
             && ($jobActivationRequest->getTenantIds() ?? []) === []) {
@@ -127,7 +128,7 @@ PHP;
             $jobActivationRequest->setTenantIds($this->config->defaultJobTenantIds());
         }
 
-PHP;
+PHP);
             }
             $syncBody = $tenantInjection;
             $syncBody .= $isVoid ? "        {$call};\n" : "        return {$call};\n";

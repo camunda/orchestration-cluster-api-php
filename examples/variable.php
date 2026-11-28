@@ -30,3 +30,13 @@ function get_variable(CamundaClient $client, VariableKey $variableKey): void
     $client->getVariable((string) $variableKey);
 }
 // endregion GetVariable
+
+// region SearchVariableHistory
+/**
+ * Search variable history.
+ */
+function search_variable_history(CamundaClient $client, ?bool $truncateValues = true, ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null): void
+{
+    $client->searchVariableHistory($truncateValues, $variableHistoryItemSearchQuery);
+}
+// endregion SearchVariableHistory
