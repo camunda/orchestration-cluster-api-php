@@ -1,0 +1,311 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Camunda\Orchestration\Tests\Acceptance\Runtime;
+
+use Camunda\Orchestration\Api\ApiException;
+use Camunda\Orchestration\Api\Model\ActivatedJobResult;
+use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Config\ConfigResolver;
+use Camunda\Orchestration\Tests\Support\JobFixtures;
+use Camunda\Orchestration\Worker\JobActionClient;
+use Camunda\Orchestration\Worker\JobWorkerOptions;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
+use Psr\Log\AbstractLogger;
+
+/**
+ * Issue #193 (stable/10 backport): the worker sends no follow-up `failJob` when a job
+ * command's outcome is unknown, and logs a 404 as job not found. stable/10 has no HTTP
+ * retry middleware, so the retry-classification tests from main do not apply here.
+ */
+final class JobCommandOutcomeTest extends TestCase
+{
+    /** @var list<RequestInterface> */
+    private array $requests = [];
+
+    /** @var list<string> */
+    private array $warnings = [];
+
+    /** @return iterable<string, array{int}> */
+    public static function unknownOutcomeStatuses(): iterable
+    {
+        yield '504 gateway timeout' => [504];
+        yield '502 bad gateway' => [502];
+        yield '500 server error' => [500];
+    }
+
+    #[DataProvider('unknownOutcomeStatuses')]
+    public function testUnknownOutcomeOnAutoCompletionIsSentOnceWithNoFailJob(int $status): void
+    {
+        $processed = $this->client([
+            JobFixtures::activation('7', '8'),
+            JobFixtures::problem($status, 'RESOURCE_EXHAUSTED', 'outcome unknown'),
+            new Response(204),
+        ])->createJobWorker($this->options())->pollOnce(static fn (): array => ['ok' => true]);
+
+        self::assertSame(2, $processed, 'the dispatch loop carries on with the batch');
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/8/completion'],
+            $this->paths(),
+            'exactly one completion request for job 7 and no failJob',
+        );
+        self::assertCount(1, $this->warnings);
+        self::assertStringContainsString('Job 7: job command outcome unknown (HTTP ' . $status . ')', $this->warnings[0]);
+        self::assertStringContainsString('may have completed', $this->warnings[0]);
+    }
+
+    public function testReadTimeoutOnCompletionIsNotRetriedAndNotFailed(): void
+    {
+        $timeout = static fn (RequestInterface $request): ConnectException => new ConnectException(
+            'cURL error 28: Operation timed out',
+            $request,
+            null,
+            ['errno' => 28],
+        );
+        $this->client([JobFixtures::activation('7'), $timeout])
+            ->createJobWorker($this->options())
+            ->pollOnce(static fn (): array => []);
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths());
+        self::assertStringContainsString('outcome unknown (no response)', $this->warnings[0]);
+    }
+
+    public function testUnknownOutcomeOfAnExplicitActionDoesNotFailTheJob(): void
+    {
+        $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+            ->createJobWorker($this->options())
+            ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action): null {
+                $action->complete();
+
+                return null;
+            });
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths());
+        self::assertCount(1, $this->warnings);
+    }
+
+    public function testWrappedUnknownOutcomeOfAnExplicitActionDoesNotAbortTheBatch(): void
+    {
+        foreach (['complete', 'fail', 'error'] as $method) {
+            $this->requests = [];
+            $this->warnings = [];
+            $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+                ->createJobWorker($this->options())
+                ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): never {
+                    try {
+                        match ($method) {
+                            'complete' => $action->complete(),
+                            'fail' => $action->fail(1, 'x'),
+                            default => $action->error('E'),
+                        };
+                    } catch (ApiException $e) {
+                        throw new \RuntimeException('wrapped', 0);
+                    }
+                    throw new \LogicException('unreachable');
+                });
+
+            self::assertCount(2, $this->paths(), $method);
+            self::assertCount(1, $this->warnings, $method);
+        }
+    }
+
+    public function testCaught404OfAnExplicitActionWarnsJobNotFoundAndIsNotAutoCompleted(): void
+    {
+        foreach (['complete', 'fail', 'error'] as $method) {
+            $this->requests = [];
+            $this->warnings = [];
+            $this->client([JobFixtures::activation('7'), JobFixtures::problem(404, 'NOT_FOUND')])
+                ->createJobWorker($this->options())
+                ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): null {
+                    try {
+                        match ($method) {
+                            'complete' => $action->complete(),
+                            'fail' => $action->fail(1, 'x'),
+                            default => $action->error('E'),
+                        };
+                    } catch (ApiException) {
+                    }
+
+                    return null;
+                });
+
+            self::assertCount(2, $this->paths(), $method);
+            self::assertCount(1, $this->warnings, $method);
+            self::assertStringContainsString('job not found', implode("\n", $this->warnings), $method);
+        }
+    }
+
+    public function testCaughtUnknownOutcomeOfAnExplicitActionIsNotAutoCompleted(): void
+    {
+        foreach (['complete', 'error'] as $method) {
+            $this->requests = [];
+            $this->warnings = [];
+            $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+                ->createJobWorker($this->options())
+                ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): null {
+                    try {
+                        $method === 'complete' ? $action->complete() : $action->error('E');
+                    } catch (ApiException) {
+                    }
+
+                    return null;
+                });
+
+            $path = $method === 'complete' ? '/jobs/7/completion' : '/jobs/7/error';
+            self::assertSame(['/jobs/activation', $path], $this->paths(), $method);
+            self::assertCount(1, $this->warnings, $method);
+            self::assertStringContainsString('not auto-completing', implode("\n", $this->warnings));
+        }
+    }
+
+    public function testUnknownOutcomeOfTheWorkersOwnFailJobIsNotRepeated(): void
+    {
+        $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+            ->createJobWorker($this->options())
+            ->pollOnce(static function (): never {
+                throw new \RuntimeException('boom');
+            });
+
+        self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths());
+        self::assertCount(1, $this->warnings);
+    }
+
+    /** @return iterable<string, array{int, string}> */
+    public static function preSendFailures(): iterable
+    {
+        yield 'dns' => [6, 'cURL error 6: Could not resolve host: camunda'];
+        yield 'refused' => [7, 'cURL error 7: Failed to connect to camunda port 8080: Connection refused'];
+        yield 'tls handshake' => [35, 'cURL error 35: OpenSSL SSL_connect: SSL_ERROR_SYSCALL'];
+        yield 'connect timeout' => [28, 'cURL error 28: Connection timed out after 5001 milliseconds'];
+    }
+
+    /** A connection that failed before send was not applied: it surfaces, no failJob, no warning. */
+    #[DataProvider('preSendFailures')]
+    public function testPreSendTransportFailureOnCompletionSurfaces(int $errno, string $message): void
+    {
+        $failure = static fn (RequestInterface $request): ConnectException => new ConnectException(
+            $message,
+            $request,
+            null,
+            ['errno' => $errno],
+        );
+        $worker = $this->client([JobFixtures::activation('7'), $failure])
+            ->createJobWorker($this->options());
+
+        try {
+            $worker->pollOnce(static fn (): array => []);
+            self::fail('Expected ApiException');
+        } catch (ApiException $e) {
+            self::assertSame(0, $e->getCode());
+        }
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'no retry, no failJob');
+        self::assertSame([], $this->warnings);
+    }
+
+    /** @return iterable<string, array{int, string}> */
+    public static function notAppliedStatuses(): iterable
+    {
+        yield '503 without RESOURCE_EXHAUSTED' => [503, 'SERVICE_UNAVAILABLE'];
+        yield '429' => [429, 'TOO_MANY_REQUESTS'];
+    }
+
+    /**
+     * stable/10 has no HTTP retry middleware, so a not-applied rejection (429/503) is
+     * not retried here; it is not an unknown outcome either, so it keeps surfacing.
+     */
+    #[DataProvider('notAppliedStatuses')]
+    public function testNotAppliedCompletionStillSurfaces(int $status, string $title): void
+    {
+        $worker = $this->client([
+            JobFixtures::activation('7'),
+            JobFixtures::problem($status, $title),
+        ])->createJobWorker($this->options());
+
+        try {
+            $worker->pollOnce(static fn (): array => []);
+            self::fail('Expected ApiException');
+        } catch (ApiException $e) {
+            self::assertSame($status, $e->getCode());
+        }
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'no follow-up failJob');
+        self::assertSame([], $this->warnings);
+    }
+
+    public function testNotFoundIsLoggedWithoutStackTraceAndStillSurfaces(): void
+    {
+        $worker = $this->client([JobFixtures::activation('7'), JobFixtures::problem(404, 'NOT_FOUND')])
+            ->createJobWorker($this->options());
+
+        try {
+            $worker->pollOnce(static fn (): array => []);
+            self::fail('Expected ApiException');
+        } catch (ApiException $e) {
+            self::assertSame(404, $e->getCode());
+        }
+        self::assertSame(['Job 7: job not found (already completed, failed or timed out)'], $this->warnings);
+        self::assertCount(2, $this->requests);
+    }
+
+    private function options(): JobWorkerOptions
+    {
+        $record = function (string $message): void {
+            $this->warnings[] = $message;
+        };
+        $logger = new class ($record) extends AbstractLogger {
+            /** @param \Closure(string): void $record */
+            public function __construct(private readonly \Closure $record)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                ($this->record)((string) $message);
+            }
+        };
+
+        return new JobWorkerOptions(type: 'greet', logger: $logger);
+    }
+
+    /**
+     * @param list<Response|\Closure(RequestInterface): \Throwable> $queue
+     */
+    private function client(array $queue): CamundaClient
+    {
+        $mock = new MockHandler(array_map(
+            static fn (Response|\Closure $item) => $item instanceof \Closure
+                ? static fn (RequestInterface $request) => \GuzzleHttp\Promise\Create::rejectionFor($item($request))
+                : $item,
+            $queue,
+        ));
+        $stack = HandlerStack::create($mock);
+        $stack->push(function (callable $handler): callable {
+            return function (RequestInterface $request, array $options) use ($handler) {
+                $this->requests[] = $request;
+
+                return $handler($request, $options);
+            };
+        });
+
+        return CamundaClient::fromConfiguration(
+            ConfigResolver::resolve(overrides: ['CAMUNDA_AUTH_STRATEGY' => 'NONE'], environment: []),
+            new GuzzleClient(['handler' => $stack, 'http_errors' => false]),
+        );
+    }
+
+    /** @return list<string> */
+    private function paths(): array
+    {
+        return array_map(
+            static fn (RequestInterface $r): string => (string) preg_replace('#^.*?(/jobs/)#', '$1', $r->getUri()->getPath()),
+            $this->requests,
+        );
+    }
+}

@@ -348,6 +348,8 @@ To choose the retry count, the back-off, or the message yourself, catch the erro
 
 Note that a transport error raised while reporting the failure — for example broker backpressure on the fail call itself — still surfaces to the caller of `run()` or `pollOnce()`, exactly as a failing auto-completion does. The same holds when your handler calls `$action->complete()`, `fail()` or `error()` itself and that request fails: the worker surfaces the error rather than replacing the terminal action you asked for with one of its own.
 
+The exception is a failure whose outcome is unknown: a `500`, `502` or `504` response, or no response after the request may have been sent. The command may already have been applied, so the worker does not surface it and never sends a follow-up `failJob` for that job. It logs a warning (through the PSR-3 `logger` in `JobWorkerOptions`, or `error_log()` when none is set) and moves on to the next job; if the command was not applied, the job's lease timeout re-activates it. A `404` (the job is gone — already completed, failed or timed out) is logged as "job not found" and still surfaces as an error. A `429` or `503` means the command was not applied: it surfaces to the caller and is not retried automatically.
+
 In forked mode that last point works differently, because nothing crosses the process boundary. A handler exception is still turned into a job failure, in the child, before it exits. But a transport error while reporting the terminal action ends the child instead of reaching the parent: the child writes it to `STDERR`, the parent reaps it and polls on, and the job is left to its lease timeout. If your handler needs to observe its own transport failures, handle them inside the handler.
 
 ### Object-oriented handlers
