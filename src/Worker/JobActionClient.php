@@ -25,6 +25,9 @@ final class JobActionClient
     /** True while a terminal-action request is in flight; still true if it threw. */
     private bool $actionInFlight = false;
 
+    /** The exception the interrupted terminal-action request threw, if any. */
+    private ?\Throwable $actionFailure = null;
+
     public function __construct(
         private readonly JobApi $jobApi,
         private readonly ActivatedJobResult $job,
@@ -61,10 +64,7 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->actionInFlight = true;
-        $this->jobApi->completeJob($this->jobKey(), $request);
-        $this->actionInFlight = false;
-        $this->handled = true;
+        $this->send(fn () => $this->jobApi->completeJob($this->jobKey(), $request));
     }
 
     /**
@@ -85,10 +85,7 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->actionInFlight = true;
-        $this->jobApi->failJob($this->jobKey(), $request);
-        $this->actionInFlight = false;
-        $this->handled = true;
+        $this->send(fn () => $this->jobApi->failJob($this->jobKey(), $request));
     }
 
     /**
@@ -106,10 +103,7 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->actionInFlight = true;
-        $this->jobApi->throwJobError($this->jobKey(), $request);
-        $this->actionInFlight = false;
-        $this->handled = true;
+        $this->send(fn () => $this->jobApi->throwJobError($this->jobKey(), $request));
     }
 
     public function wasHandled(): bool
@@ -128,6 +122,37 @@ final class JobActionClient
     public function hasInterruptedAction(): bool
     {
         return $this->actionInFlight;
+    }
+
+    /**
+     * The exception thrown by the interrupted terminal-action request, if any.
+     *
+     * The worker classifies this rather than whatever the handler rethrew, so a handler
+     * that wraps the failure (e.g. in a RuntimeException) is treated the same way.
+     *
+     * @internal
+     */
+    public function interruptedActionFailure(): ?\Throwable
+    {
+        return $this->actionInFlight ? $this->actionFailure : null;
+    }
+
+    /**
+     * @param callable(): mixed $request
+     */
+    private function send(callable $request): void
+    {
+        $this->actionInFlight = true;
+        $this->actionFailure = null;
+        try {
+            $request();
+        } catch (\Throwable $failure) {
+            $this->actionFailure = $failure;
+
+            throw $failure;
+        }
+        $this->actionInFlight = false;
+        $this->handled = true;
     }
 
     private function jobKey(): string

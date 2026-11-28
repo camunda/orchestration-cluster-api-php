@@ -180,7 +180,10 @@ final class JobWorker
                 ? $handler->handle($job, $action)
                 : $handler($job, $action);
         } catch (\Throwable $throwable) {
-            if ($action->hasInterruptedAction() && $this->absorbJobCommandFailure($throwable, $job)) {
+            if ($action->hasInterruptedAction()
+                && $this->absorbJobCommandFailure($action->interruptedActionFailure() ?? $throwable, $job)) {
+                // Classify the command's own failure, not what the handler rethrew: a
+                // handler that wraps a caught 504 must not abort the batch.
                 return;
             }
             if ($action->hasInterruptedAction()) {

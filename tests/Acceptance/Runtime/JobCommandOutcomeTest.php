@@ -96,6 +96,31 @@ final class JobCommandOutcomeTest extends TestCase
         self::assertCount(1, $this->warnings);
     }
 
+    public function testWrappedUnknownOutcomeOfAnExplicitActionDoesNotAbortTheBatch(): void
+    {
+        foreach (['complete', 'fail', 'error'] as $method) {
+            $this->requests = [];
+            $this->warnings = [];
+            $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+                ->createJobWorker($this->options())
+                ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): never {
+                    try {
+                        match ($method) {
+                            'complete' => $action->complete(),
+                            'fail' => $action->fail(1, 'x'),
+                            default => $action->error('E'),
+                        };
+                    } catch (ApiException $e) {
+                        throw new \RuntimeException('wrapped', 0);
+                    }
+                    throw new \LogicException('unreachable');
+                });
+
+            self::assertCount(2, $this->paths(), $method);
+            self::assertCount(1, $this->warnings, $method);
+        }
+    }
+
     public function testCaughtUnknownOutcomeOfAnExplicitActionIsNotAutoCompleted(): void
     {
         foreach (['complete', 'error'] as $method) {
