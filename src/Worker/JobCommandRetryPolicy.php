@@ -53,6 +53,9 @@ final class JobCommandRetryPolicy
         ?\Closure $sleep = null,
         ?\Closure $random = null,
     ) {
+        if ($leaseMarginMs < 0) {
+            throw new \InvalidArgumentException("leaseMarginMs must be non-negative (got $leaseMarginMs).");
+        }
         $this->clock = $clock ?? static fn (): int => (int) floor(microtime(true) * 1000);
         $this->sleep = $sleep ?? static function (int $ms): void {
             if ($ms > 0) {

@@ -220,6 +220,39 @@ final class JobCommandLeaseRetryTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidLeaseMargins(): iterable
+    {
+        yield 'non-numeric' => ['abc'];
+        yield 'negative' => ['-1'];
+        yield 'decimal' => ['1.5'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidLeaseMargins')]
+    public function testInvalidLeaseMarginValueIsRejected(string $value): void
+    {
+        $this->expectException(ConfigurationException::class);
+        ConfigResolver::resolve(
+            overrides: ['CAMUNDA_AUTH_STRATEGY' => 'NONE', 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS' => $value],
+            environment: [],
+        );
+    }
+
+    public function testNegativeLeaseMarginIsRejectedByThePolicy(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new \Camunda\Orchestration\Worker\JobCommandRetryPolicy(leaseMarginMs: -5000);
+    }
+
+    public function testNegativeWorkerLeaseMarginIsRejected(): void
+    {
+        $client = $this->client([]);
+        $this->expectException(\InvalidArgumentException::class);
+        $client->createJobWorker(new JobWorkerOptions(type: 't', leaseMarginMs: -1));
+    }
+
     public function testClientJobActionsCarryTheLeaseToken(): void
     {
         $client = $this->client([new Response(204)]);

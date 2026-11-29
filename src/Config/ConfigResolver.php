@@ -143,7 +143,7 @@ final class ConfigResolver
             httpRetryBaseDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS', 100),
             httpRetryMaxDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 2000),
             jobCommandRetryUnfencedFailAndError: self::resolveUnfenced($merged),
-            jobCommandRetryLeaseMarginMs: self::intValue($merged, 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 2000),
+            jobCommandRetryLeaseMarginMs: self::resolveLeaseMargin($merged),
         );
     }
 
@@ -294,6 +294,24 @@ final class ConfigResolver
         }
 
         return $mode;
+    }
+
+    /**
+     * @param array<string, string> $merged
+     */
+    private static function resolveLeaseMargin(array $merged): int
+    {
+        $raw = self::value($merged, 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS');
+        if ($raw === null) {
+            return 2000;
+        }
+        if (preg_match('/^\d+$/', $raw) !== 1 || strlen($raw) > 12) {
+            throw new ConfigurationException(
+                "CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS must be a non-negative integer (got \"$raw\")."
+            );
+        }
+
+        return (int) $raw;
     }
 
     /**
