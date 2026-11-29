@@ -240,7 +240,7 @@ final class JobWorker
             // the job unless the handler already took a terminal action, then carry on
             // with the batch and keep polling. The message carries the exception class
             // and message only — never the stack trace, which can hold unrelated data.
-            if (!$action->wasHandled()) {
+            if (!$action->wasHandled() && !JobActionClient::wasHandledFor($jobKey)) {
                 try {
                     $action->fail(
                         retries: max(0, $job->getRetries() - 1),
@@ -283,6 +283,13 @@ final class JobWorker
                 $jobKey,
             ));
 
+            return;
+        }
+
+        if (!$action->wasHandled() && JobActionClient::wasHandledFor($jobKey)) {
+            // The handler already completed, failed or threw an error for this job through
+            // another action client (e.g. `client()->jobActions($job)`); a second terminal
+            // action would 404 or replace it.
             return;
         }
 

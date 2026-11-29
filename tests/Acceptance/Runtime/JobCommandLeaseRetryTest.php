@@ -314,6 +314,90 @@ final class JobCommandLeaseRetryTest extends TestCase
         );
     }
 
+    public function testCustomClientWithoutRetryMiddlewareStillExhaustsTheBudget(): void
+    {
+        $queue = [$this->activation('7', 'tok-1'), ...array_fill(0, 3, JobFixtures::problem(504)), new Response(204)];
+        $client = $this->client($queue, retryMiddleware: false);
+        (new JobWorker($client, $this->options()))->pollOnce(static fn (): array => []);
+
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion', '/jobs/7/completion'],
+            $this->paths(),
+        );
+        self::assertSame(1, $this->remaining());
+    }
+
+    public function testCustomClientWithoutRetryMiddlewareTreats404OnRetryAsDone(): void
+    {
+        $client = $this->client(
+            [$this->activation('7', null), JobFixtures::problem(504), JobFixtures::problem(404)],
+            retryMiddleware: false,
+        );
+        (new JobWorker($client, $this->options()))->pollOnce(static fn (): array => []);
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion'], $this->paths());
+        self::assertSame([], $this->warnings());
+    }
+
+    public function testFailedCommandForTheCurrentJobIsKeptAfterAnotherJobsCommandFails(): void
+    {
+        $client = $this->client([
+            $this->activation('7', 'tok-1'),
+            ...array_fill(0, 3, JobFixtures::problem(503)),
+            ...array_fill(0, 3, JobFixtures::problem(503)),
+            new Response(204),
+        ]);
+        (new JobWorker($client, $this->options()))->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action): array {
+                $other = clone $job;
+                $other->setJobKey(\Camunda\Orchestration\Semantic\JobKey::of('8'));
+                foreach ([$job, $other] as $target) {
+                    try {
+                        $action->client()->jobActions($target)->complete();
+                    } catch (\Throwable) {
+                    }
+                }
+
+                return [];
+            },
+        );
+
+        self::assertSame(1, $this->remaining(), 'job 7 is not auto-completed');
+    }
+
+    public function testTerminalActionThroughAnotherActionClientIsNotRepeated(): void
+    {
+        foreach (['complete', 'fail'] as $method) {
+            $this->reset();
+            $client = $this->client([$this->activation('7', 'tok-1'), new Response(204), new Response(204)]);
+            (new JobWorker($client, $this->options()))->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action) use ($method): array {
+                    $method === 'complete'
+                        ? $action->client()->jobActions($job)->complete()
+                        : $action->client()->jobActions($job)->fail(0, 'no');
+
+                    return [];
+                },
+            );
+
+            self::assertSame(1, $this->remaining(), $method);
+        }
+    }
+
+    public function testHandlerErrorAfterTerminalActionThroughAnotherClientDoesNotFailAgain(): void
+    {
+        $client = $this->client([$this->activation('7', 'tok-1'), new Response(204), new Response(204)]);
+        (new JobWorker($client, $this->options()))->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action): never {
+                $action->client()->jobActions($job)->complete();
+
+                throw new \RuntimeException('after');
+            },
+        );
+
+        self::assertSame(1, $this->remaining());
+    }
+
     private function remaining(): int
     {
         return $this->mock === null ? 0 : $this->mock->count();
@@ -486,11 +570,13 @@ final class JobCommandLeaseRetryTest extends TestCase
     }
 
     /** @param list<Response> $queue */
-    private function client(array $queue): CamundaClient
+    private function client(array $queue, bool $retryMiddleware = true): CamundaClient
     {
         $this->mock = new MockHandler($queue);
         $stack = HandlerStack::create($this->mock);
-        $stack->push(new RetryMiddleware(3, 0, 0, static fn (): float => 0.0));
+        if ($retryMiddleware) {
+            $stack->push(new RetryMiddleware(3, 0, 0, static fn (): float => 0.0));
+        }
         $stack->push(function (callable $handler): callable {
             return function (RequestInterface $request, array $options) use ($handler) {
                 $this->requests[] = $request;

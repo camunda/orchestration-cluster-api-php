@@ -12,6 +12,7 @@ use Camunda\Orchestration\Api\Model\JobErrorRequest;
 use Camunda\Orchestration\Api\Model\JobFailRequest;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Exception\RetryExhaustedException;
+use Camunda\Orchestration\Http\JobCommandRetryScope;
 
 /**
  * The action surface handed to a job handler: complete, fail, or raise a BPMN error
@@ -42,13 +43,21 @@ final class JobActionClient
     private int $lastAttempts = 0;
 
     /**
-     * The last job command that failed in this process, by any action client: lets the
-     * worker recognise a failure of a command the handler sent for the same job through
-     * another action client (e.g. `client()->jobActions($job)`).
+     * The job commands that failed in this process since the last reset, by job key and
+     * by any action client: lets the worker recognise a failure of a command the handler
+     * sent for the same job through another action client (e.g.
+     * `client()->jobActions($job)`), even when a command for another job failed later.
      *
-     * @var array{jobKey: string, command: string, failure: \Throwable}|null
+     * @var array<string, array{jobKey: string, command: string, failure: \Throwable}>
      */
-    private static ?array $failedCommand = null;
+    private static array $failedCommands = [];
+
+    /**
+     * Job keys whose terminal action succeeded since the last reset, by any action client.
+     *
+     * @var array<string, true>
+     */
+    private static array $handledJobs = [];
 
     private readonly JobCommandRetryPolicy $retryPolicy;
 
@@ -200,13 +209,25 @@ final class JobActionClient
     }
 
     /**
-     * Forget the recorded failed job command; the worker calls this before each handler.
+     * Forget the recorded job command outcomes; the worker calls this before each handler.
      *
      * @internal
      */
     public static function resetFailedCommand(): void
     {
-        self::$failedCommand = null;
+        self::$failedCommands = [];
+        self::$handledJobs = [];
+    }
+
+    /**
+     * Whether a terminal action for `$jobKey` succeeded since the last reset, through any
+     * action client.
+     *
+     * @internal
+     */
+    public static function wasHandledFor(string $jobKey): bool
+    {
+        return isset(self::$handledJobs[$jobKey]);
     }
 
     /**
@@ -219,9 +240,7 @@ final class JobActionClient
      */
     public static function failedCommandFor(string $jobKey): ?array
     {
-        $failed = self::$failedCommand;
-
-        return $failed !== null && $failed['jobKey'] === $jobKey ? $failed : null;
+        return self::$failedCommands[$jobKey] ?? null;
     }
 
     /**
@@ -240,11 +259,14 @@ final class JobActionClient
         $scope = $this->retryPolicy->scope($command, $fenced, $this->deadline());
         $this->lastAttempts = 0;
         while (true) {
+            $before = $scope->sent();
             try {
                 $scope->run($request);
+                $this->countUnscopedSend($scope, $before);
                 $this->lastAttempts = $scope->sent();
                 break;
             } catch (\Throwable $failure) {
+                $this->countUnscopedSend($scope, $before);
                 $this->lastAttempts = $scope->sent();
                 // Any earlier request, at either layer, makes this a retry.
                 if ($scope->sent() > 1 && $this->retryLanded($failure, $command, $fenced)) {
@@ -257,7 +279,7 @@ final class JobActionClient
                 }
                 if ($delay === null || !$scope->waitAndMaySend($delay)) {
                     $this->actionFailure = $failure;
-                    self::$failedCommand = ['jobKey' => $this->jobKey(), 'command' => $command, 'failure' => $failure];
+                    self::$failedCommands[$this->jobKey()] = ['jobKey' => $this->jobKey(), 'command' => $command, 'failure' => $failure];
 
                     throw $failure;
                 }
@@ -265,6 +287,21 @@ final class JobActionClient
         }
         $this->actionInFlight = false;
         $this->handled = true;
+        unset(self::$failedCommands[$this->jobKey()]);
+        self::$handledJobs[$this->jobKey()] = true;
+    }
+
+    /**
+     * Count the request just sent when no {@see \Camunda\Orchestration\Http\RetryMiddleware}
+     * counted it (a custom HTTP client without it), so the budget and the retry
+     * classification still see every attempt; requests the middleware counted are not
+     * counted twice.
+     */
+    private function countUnscopedSend(JobCommandRetryScope $scope, int $before): void
+    {
+        if ($scope->sent() === $before) {
+            $scope->recordSend();
+        }
     }
 
     /**
