@@ -340,7 +340,7 @@ final class JobActionClient
         $this->lastAttempts = 0;
         self::recordCommandSent($this->jobKey());
         while (true) {
-            $before = $scope->sent();
+            $before = $scope->handled();
             try {
                 $scope->run($request);
                 $this->countUnscopedSend($scope, $before);
@@ -384,8 +384,8 @@ final class JobActionClient
      */
     private function countUnscopedSend(JobCommandRetryScope $scope, int $before): void
     {
-        if ($scope->sent() === $before) {
-            $scope->recordSend();
+        if ($scope->handled() === $before) {
+            $scope->recordUncountedSend();
         }
     }
 

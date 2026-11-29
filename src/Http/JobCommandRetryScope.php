@@ -26,6 +26,16 @@ final class JobCommandRetryScope
     /** Physical requests sent so far, by either layer. */
     private int $sent = 0;
 
+    /** Requests dropped at the lease cutoff before they were sent. */
+    private int $dropped = 0;
+
+    /**
+     * Whether the request now being prepared was already counted by {@see recordSend()}
+     * (the retry middleware counts before handing it on). False in a stack without the
+     * retry middleware, where the action client counts the request after it returns.
+     */
+    private bool $pendingCounted = false;
+
     /** Whether an earlier request of this command had an unknown outcome. */
     private bool $outcomeUnknown = false;
 
@@ -67,10 +77,43 @@ final class JobCommandRetryScope
         }
     }
 
-    /** Record that a request is about to be sent. */
+    /** Record that a request is about to be sent (counted before it reaches the transport). */
     public function recordSend(): void
     {
         ++$this->sent;
+        $this->pendingCounted = true;
+    }
+
+    /** Record a request that was sent without being counted beforehand. */
+    public function recordUncountedSend(): void
+    {
+        ++$this->sent;
+        $this->pendingCounted = false;
+    }
+
+    /** The request being prepared goes to the transport: its pre-count (if any) stands. */
+    public function dispatched(): void
+    {
+        $this->pendingCounted = false;
+    }
+
+    /**
+     * Record a request dropped before it reached the transport (the lease cutoff passed
+     * while it was being prepared), taking back its send count only if it was pre-counted.
+     */
+    public function cancelSend(): void
+    {
+        if ($this->pendingCounted) {
+            $this->sent = max(0, $this->sent - 1);
+            $this->pendingCounted = false;
+        }
+        ++$this->dropped;
+    }
+
+    /** Requests the middleware handled for this command: sent plus dropped before sending. */
+    public function handled(): int
+    {
+        return $this->sent + $this->dropped;
     }
 
     public function sent(): int
@@ -101,6 +144,16 @@ final class JobCommandRetryScope
         }
         ($this->sleep)($delayMs);
 
+        return $this->withinCutoff(0);
+    }
+
+    /**
+     * Whether a request may go out right now: always before any unknown outcome, after one
+     * only while the lease cutoff has not passed. Checked right before sending, after any
+     * work that can block (an OAuth token refresh), so it cannot push a retry past the cutoff.
+     */
+    public function maySendNow(): bool
+    {
         return $this->withinCutoff(0);
     }
 
