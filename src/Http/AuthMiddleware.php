@@ -6,6 +6,8 @@ namespace Camunda\Orchestration\Http;
 
 use Camunda\Orchestration\Auth\AuthProvider;
 use Camunda\Orchestration\Auth\DelayAwareAuthProvider;
+use Camunda\Orchestration\Exception\RetryExhaustedException;
+use GuzzleHttp\Promise\Create;
 use Psr\Http\Message\RequestInterface;
 
 /**
@@ -17,6 +19,11 @@ use Psr\Http\Message\RequestInterface;
  * backoff) is applied by the transport after this middleware has run. A
  * {@see DelayAwareAuthProvider} is told about it, so the credentials it returns are
  * still valid when the delayed request is actually sent.
+ *
+ * Getting the headers can block (an OAuth token refresh), so for a job command resent
+ * after an unknown outcome the command's lease cutoff ({@see JobCommandRetryScope}) is
+ * checked again once the headers are in hand, immediately before the request goes to
+ * the transport: a refresh that ran past the cutoff drops the retry (issue #200).
  */
 final class AuthMiddleware
 {
@@ -36,6 +43,17 @@ final class AuthMiddleware
                 : $this->authProvider->getHeaders();
             foreach ($headers as $name => $value) {
                 $request = $request->withHeader($name, $value);
+            }
+            $scope = RetryMiddleware::isJobCommand($request) ? JobCommandRetryScope::active() : null;
+            if ($scope !== null && !$scope->maySendNow()) {
+                // Counted by the retry middleware as sent, but it never leaves the process.
+                $scope->cancelSend();
+
+                return Create::rejectionFor(new RetryExhaustedException(
+                    sprintf('[0] Job command not resent: the lease cutoff passed before the request could be sent (after %d attempts)', $scope->sent()),
+                    0,
+                    $scope->sent(),
+                ));
             }
             /** @var array<string, mixed> $options */
             return $handler($request, $options);
