@@ -314,6 +314,41 @@ final class JobCommandLeaseRetryTest extends TestCase
         );
     }
 
+    public function testJobCommandOutcomesAreClearedAfterDispatch(): void
+    {
+        $client = $this->client([$this->activation('7', null), ...array_fill(0, 3, JobFixtures::problem(503)), new Response(204)]);
+        (new JobWorker($client, $this->options()))->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action): never {
+                $other = clone $job;
+                $other->setJobKey(\Camunda\Orchestration\Semantic\JobKey::of('8'));
+                $action->client()->jobActions($other)->complete();
+
+                throw new \LogicException('unreachable');
+            },
+        );
+
+        self::assertNull(JobActionClient::failedCommandFor('8'));
+        self::assertFalse(JobActionClient::wasHandledFor('7'));
+    }
+
+    public function testStandaloneJobActionsRecordNoProcessWideState(): void
+    {
+        $client = $this->client([new Response(204), ...array_fill(0, 3, JobFixtures::problem(503))]);
+        $job = ObjectSerializer::deserialize($this->job('5', null, self::NOW), ActivatedJobResult::class);
+        self::assertInstanceOf(ActivatedJobResult::class, $job);
+        $client->jobActions($job)->complete();
+        self::assertFalse(JobActionClient::wasHandledFor('5'));
+
+        $other = clone $job;
+        $other->setJobKey(\Camunda\Orchestration\Semantic\JobKey::of('6'));
+        try {
+            $client->jobActions($other)->complete();
+            self::fail('expected the command to fail');
+        } catch (\Throwable) {
+        }
+        self::assertNull(JobActionClient::failedCommandFor('6'));
+    }
+
     public function testCustomClientWithoutRetryMiddlewareStillExhaustsTheBudget(): void
     {
         $queue = [$this->activation('7', 'tok-1'), ...array_fill(0, 3, JobFixtures::problem(504)), new Response(204)];

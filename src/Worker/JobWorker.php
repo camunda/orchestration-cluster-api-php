@@ -201,8 +201,20 @@ final class JobWorker
         $jobApi = $client->api(JobApi::class);
         $action = new JobActionClient($jobApi, $job, $client, $this->retryPolicy);
         $jobKey = (string) $job->getJobKey();
-        JobActionClient::resetFailedCommand();
+        JobActionClient::beginDispatch();
 
+        try {
+            $this->dispatchTracked($handler, $job, $action, $jobKey);
+        } finally {
+            JobActionClient::endDispatch();
+        }
+    }
+
+    /**
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|null|void)|JobHandler $handler
+     */
+    private function dispatchTracked(callable|JobHandler $handler, ActivatedJobResult $job, JobActionClient $action, string $jobKey): void
+    {
         try {
             $result = $handler instanceof JobHandler
                 ? $handler->handle($job, $action)

@@ -59,6 +59,9 @@ final class JobActionClient
      */
     private static array $handledJobs = [];
 
+    /** Number of worker dispatches in progress; outcomes are only recorded inside one. */
+    private static int $dispatchDepth = 0;
+
     private readonly JobCommandRetryPolicy $retryPolicy;
 
     /**
@@ -220,6 +223,31 @@ final class JobActionClient
     }
 
     /**
+     * Start recording job command outcomes for a worker dispatch (resets them first).
+     *
+     * @internal
+     */
+    public static function beginDispatch(): void
+    {
+        self::resetFailedCommand();
+        ++self::$dispatchDepth;
+    }
+
+    /**
+     * Stop recording job command outcomes; clears them when no dispatch remains, so
+     * standalone `jobActions()` use outside a worker never accumulates process-wide state.
+     *
+     * @internal
+     */
+    public static function endDispatch(): void
+    {
+        self::$dispatchDepth = max(0, self::$dispatchDepth - 1);
+        if (self::$dispatchDepth === 0) {
+            self::resetFailedCommand();
+        }
+    }
+
+    /**
      * Whether a terminal action for `$jobKey` succeeded since the last reset, through any
      * action client.
      *
@@ -279,7 +307,9 @@ final class JobActionClient
                 }
                 if ($delay === null || !$scope->waitAndMaySend($delay)) {
                     $this->actionFailure = $failure;
-                    self::$failedCommands[$this->jobKey()] = ['jobKey' => $this->jobKey(), 'command' => $command, 'failure' => $failure];
+                    if (self::$dispatchDepth > 0) {
+                        self::$failedCommands[$this->jobKey()] = ['jobKey' => $this->jobKey(), 'command' => $command, 'failure' => $failure];
+                    }
 
                     throw $failure;
                 }
@@ -287,8 +317,10 @@ final class JobActionClient
         }
         $this->actionInFlight = false;
         $this->handled = true;
-        unset(self::$failedCommands[$this->jobKey()]);
-        self::$handledJobs[$this->jobKey()] = true;
+        if (self::$dispatchDepth > 0) {
+            unset(self::$failedCommands[$this->jobKey()]);
+            self::$handledJobs[$this->jobKey()] = true;
+        }
     }
 
     /**
