@@ -6,6 +6,7 @@ namespace Camunda\Orchestration\Worker;
 
 use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\UnfencedFailAndError;
+use Camunda\Orchestration\Http\JobCommandRetryScope;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -112,6 +113,25 @@ final class JobCommandRetryPolicy
         }
         // The retry must be sent before another worker can hold the job.
         return ($this->clock)() + $delay < $deadlineMs - $this->leaseMarginMs ? $delay : null;
+    }
+
+    /**
+     * The shared retry state for one send of `$command`: the attempt budget both retry
+     * layers draw from, and for an unfenced fail/error the lease cutoff
+     * (`deadline - leaseMarginMs`) that no request after an unknown outcome may pass.
+     *
+     * @param 'completeJob'|'failJob'|'throwError' $command
+     *
+     * @internal
+     */
+    public function scope(string $command, bool $fenced, int $deadlineMs): JobCommandRetryScope
+    {
+        return new JobCommandRetryScope(
+            maxAttempts: $this->maxAttempts,
+            cutoffMs: $command === 'completeJob' || $fenced ? null : $deadlineMs - $this->leaseMarginMs,
+            clock: $this->clock,
+            sleep: $this->sleep,
+        );
     }
 
     /** @internal */

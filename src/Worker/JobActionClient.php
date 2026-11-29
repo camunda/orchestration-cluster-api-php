@@ -41,6 +41,15 @@ final class JobActionClient
 
     private int $lastAttempts = 0;
 
+    /**
+     * The last job command that failed in this process, by any action client: lets the
+     * worker recognise a failure of a command the handler sent for the same job through
+     * another action client (e.g. `client()->jobActions($job)`).
+     *
+     * @var array{jobKey: string, command: string, failure: \Throwable}|null
+     */
+    private static ?array $failedCommand = null;
+
     private readonly JobCommandRetryPolicy $retryPolicy;
 
     /**
@@ -180,14 +189,39 @@ final class JobActionClient
     }
 
     /**
-     * How many times the last terminal action was sent (not counting HTTP-layer retries
-     * of a command that was not applied).
+     * How many requests the last terminal action sent, including HTTP-layer retries of
+     * not-applied failures.
      *
      * @internal
      */
     public function lastAttempts(): int
     {
         return $this->lastAttempts;
+    }
+
+    /**
+     * Forget the recorded failed job command; the worker calls this before each handler.
+     *
+     * @internal
+     */
+    public static function resetFailedCommand(): void
+    {
+        self::$failedCommand = null;
+    }
+
+    /**
+     * The job command for `$jobKey` that failed since the last reset, if any, with its
+     * operation and failure.
+     *
+     * @return array{jobKey: string, command: string, failure: \Throwable}|null
+     *
+     * @internal
+     */
+    public static function failedCommandFor(string $jobKey): ?array
+    {
+        $failed = self::$failedCommand;
+
+        return $failed !== null && $failed['jobKey'] === $jobKey ? $failed : null;
     }
 
     /**
@@ -200,26 +234,33 @@ final class JobActionClient
         $this->actionFailure = null;
         $this->lastCommand = $command;
         $fenced = $this->job->getJobLeaseToken() !== null;
-        $attempt = 0;
+        // One budget and lease cutoff for this command across both retry layers: the HTTP
+        // layer's resends of not-applied failures and the resends below after an unknown
+        // outcome.
+        $scope = $this->retryPolicy->scope($command, $fenced, $this->deadline());
+        $this->lastAttempts = 0;
         while (true) {
-            ++$attempt;
-            $this->lastAttempts = $attempt;
             try {
-                $request();
+                $scope->run($request);
+                $this->lastAttempts = $scope->sent();
                 break;
             } catch (\Throwable $failure) {
-                if ($attempt > 1 && $this->retryLanded($failure, $command, $fenced)) {
+                $this->lastAttempts = $scope->sent();
+                // Any earlier request, at either layer, makes this a retry.
+                if ($scope->sent() > 1 && $this->retryLanded($failure, $command, $fenced)) {
                     break;
                 }
-                $delay = self::isUnknownOutcome($failure)
-                    ? $this->retryPolicy->nextDelayMs($command, $fenced, $this->deadline(), $attempt)
-                    : null;
-                if ($delay === null) {
+                $delay = null;
+                if (self::isUnknownOutcome($failure)) {
+                    $scope->markOutcomeUnknown();
+                    $delay = $this->retryPolicy->nextDelayMs($command, $fenced, $this->deadline(), max(1, $scope->sent()));
+                }
+                if ($delay === null || !$scope->waitAndMaySend($delay)) {
                     $this->actionFailure = $failure;
+                    self::$failedCommand = ['jobKey' => $this->jobKey(), 'command' => $command, 'failure' => $failure];
 
                     throw $failure;
                 }
-                $this->retryPolicy->sleep($delay);
             }
         }
         $this->actionInFlight = false;

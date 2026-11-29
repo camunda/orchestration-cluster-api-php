@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Camunda\Orchestration\Http;
+
+/**
+ * The shared retry state of one job command (complete, fail, throw error) while
+ * {@see \Camunda\Orchestration\Worker\JobActionClient} sends it (issue #198).
+ *
+ * A job command is retried at two layers: {@see RetryMiddleware} resends it when the
+ * server certainly did not apply it (429, 503, refused connection), and the action client
+ * resends it after an unknown outcome (504, 502, 500, timeout). While a scope is active the
+ * middleware takes its attempt budget and lease cutoff from here, so both layers together
+ * send at most `maxAttempts` requests and never resend an unfenced command past the cutoff.
+ *
+ * PHP runs one request at a time per process and the action client is synchronous, so a
+ * single active scope per process is enough.
+ *
+ * @internal
+ */
+final class JobCommandRetryScope
+{
+    private static ?self $active = null;
+
+    /** Physical requests sent so far, by either layer. */
+    private int $sent = 0;
+
+    /** Whether an earlier request of this command had an unknown outcome. */
+    private bool $outcomeUnknown = false;
+
+    /**
+     * @param int $maxAttempts Total requests allowed for the command, including the first.
+     * @param int|null $cutoffMs Epoch ms after which no request may follow an unknown outcome;
+     *        null when the command may be resent at any time (fenced, or `completeJob`).
+     * @param \Closure(): int $clock Current time in epoch milliseconds.
+     * @param \Closure(int): void $sleep Waits the given milliseconds.
+     */
+    public function __construct(
+        public readonly int $maxAttempts,
+        public readonly ?int $cutoffMs,
+        private readonly \Closure $clock,
+        private readonly \Closure $sleep,
+    ) {
+    }
+
+    public static function active(): ?self
+    {
+        return self::$active;
+    }
+
+    /**
+     * Run `$body` with this scope active.
+     *
+     * @template T
+     * @param callable(): T $body
+     * @return T
+     */
+    public function run(callable $body): mixed
+    {
+        $previous = self::$active;
+        self::$active = $this;
+        try {
+            return $body();
+        } finally {
+            self::$active = $previous;
+        }
+    }
+
+    /** Record that a request is about to be sent. */
+    public function recordSend(): void
+    {
+        ++$this->sent;
+    }
+
+    public function sent(): int
+    {
+        return $this->sent;
+    }
+
+    public function markOutcomeUnknown(): void
+    {
+        $this->outcomeUnknown = true;
+    }
+
+    /** Whether the budget allows another request. */
+    public function hasBudget(): bool
+    {
+        return $this->sent < $this->maxAttempts;
+    }
+
+    /**
+     * Wait `$delayMs`, then report whether another request may be sent now: the budget
+     * allows it and, after an unknown outcome, the lease cutoff has not passed. Checked
+     * after the wait, so an overslept backoff cannot send past the cutoff.
+     */
+    public function waitAndMaySend(int $delayMs): bool
+    {
+        if (!$this->hasBudget() || !$this->withinCutoff($delayMs)) {
+            return false;
+        }
+        ($this->sleep)($delayMs);
+
+        return $this->withinCutoff(0);
+    }
+
+    private function withinCutoff(int $afterMs): bool
+    {
+        return !$this->outcomeUnknown || $this->cutoffMs === null || ($this->clock)() + $afterMs < $this->cutoffMs;
+    }
+}

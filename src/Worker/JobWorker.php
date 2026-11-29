@@ -200,6 +200,8 @@ final class JobWorker
         /** @var JobApi $jobApi */
         $jobApi = $client->api(JobApi::class);
         $action = new JobActionClient($jobApi, $job, $client, $this->retryPolicy);
+        $jobKey = (string) $job->getJobKey();
+        JobActionClient::resetFailedCommand();
 
         try {
             $result = $handler instanceof JobHandler
@@ -217,6 +219,18 @@ final class JobWorker
                 // failed. Substituting our own failure would discard the retries,
                 // back-off and message it asked for and hide the transport error, so
                 // this keeps propagating as it always has.
+                throw $throwable;
+            }
+            // A command for this job that the handler sent through another action client
+            // (e.g. `client()->jobActions($job)`) failed: it is a job-command failure of
+            // this job, never a reason for a follow-up failJob. Commands for other jobs
+            // fall through to the handler-failure path.
+            $other = JobActionClient::failedCommandFor($jobKey);
+            if ($other !== null) {
+                if ($this->absorbJobCommandFailure($other['failure'], $job, null, $other['command'])) {
+                    return;
+                }
+
                 throw $throwable;
             }
 
@@ -261,6 +275,17 @@ final class JobWorker
             return;
         }
 
+        if (!$action->wasHandled() && JobActionClient::failedCommandFor($jobKey) !== null) {
+            // The handler sent a command for this job through another action client and it
+            // failed; auto-completing would replay or replace it.
+            $this->warn(sprintf(
+                'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
+                $jobKey,
+            ));
+
+            return;
+        }
+
         if (!$action->wasHandled() && $this->options->autoComplete) {
             try {
                 $action->complete(\is_array($result) ? $result : []);
@@ -285,14 +310,18 @@ final class JobWorker
      * - Retries exhausted on a not-applied failure (`429`, `503`, refused connection): the
      *   engine is unreachable, so a `failJob` would fail too. Logged once as a warning.
      */
-    private function absorbJobCommandFailure(\Throwable $failure, ActivatedJobResult $job, ?JobActionClient $action = null): bool
-    {
+    private function absorbJobCommandFailure(
+        \Throwable $failure,
+        ActivatedJobResult $job,
+        ?JobActionClient $action = null,
+        ?string $command = null,
+    ): bool {
         if (!$failure instanceof ApiException) {
             return false;
         }
         $status = $failure->getCode();
         $key = (string) $job->getJobKey();
-        $command = $action?->lastCommand() ?? 'job command';
+        $command = $action?->lastCommand() ?? $command ?? 'job command';
         $attempts = $failure instanceof RetryExhaustedException
             ? max($failure->getAttempts(), $action?->lastAttempts() ?? 1)
             : max(1, $action?->lastAttempts() ?? 1);
