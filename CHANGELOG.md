@@ -1,3 +1,10 @@
+# [11.0.0-alpha.9](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.8...v11.0.0-alpha.9) (2026-11-29)
+
+
+### Bug Fixes
+
+* **worker:** re-check the job lease cutoff after auth refresh, right before send ([#201](https://github.com/camunda/orchestration-cluster-api-php/issues/201)) ([55a6bc3](https://github.com/camunda/orchestration-cluster-api-php/commit/55a6bc3711eb4e3aedea47e7f40aa84113b74361)), closes [#200](https://github.com/camunda/orchestration-cluster-api-php/issues/200) [#200](https://github.com/camunda/orchestration-cluster-api-php/issues/200)
+
 # [11.0.0-alpha.8](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.7...v11.0.0-alpha.8) (2026-11-29)
 
 
