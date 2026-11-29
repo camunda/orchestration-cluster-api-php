@@ -296,6 +296,105 @@ final class JobCommandOutcomeTest extends TestCase
         self::assertFalse(RetryMiddleware::isJobCommand(new Request('POST', '/v2/user-tasks/1/completion')));
     }
 
+    public function testHandlerCompletingViaTheClientDirectlyIsNotAutoCompleted(): void
+    {
+        $processed = $this->client([
+            JobFixtures::activation('7'),
+            new Response(204),
+        ])->createJobWorker($this->options())->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action): array {
+                $action->client()->completeJob((string) $job->getJobKey());
+
+                return ['ignored' => true];
+            },
+        );
+
+        self::assertSame(1, $processed);
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
+    }
+
+    public function testHandlerThrowingAfterADirectCompletionGetsNoFailJob(): void
+    {
+        $this->client([
+            JobFixtures::activation('7'),
+            new Response(204),
+        ])->createJobWorker($this->options())->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action): void {
+                $action->client()->completeJob((string) $job->getJobKey());
+
+                throw new \RuntimeException('after completing');
+            },
+        );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
+        self::assertCount(1, $this->warnings);
+        self::assertStringContainsString('Job 7: handler threw after sending a job command', $this->warnings[0]);
+    }
+
+    public function testHandlerThrowingAfterADirectCompletionWithUnknownOutcomeGetsNoFailJob(): void
+    {
+        $this->client([
+            JobFixtures::activation('7'),
+            JobFixtures::problem(504, 'GATEWAY_TIMEOUT', 'outcome unknown'),
+        ])->createJobWorker($this->options())->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action): void {
+                $action->client()->completeJob((string) $job->getJobKey());
+            },
+        );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
+    }
+
+    public function testNestedDispatchKeepsTheOuterJobsCommandRecord(): void
+    {
+        $client = $this->client([
+            JobFixtures::activation('7'),
+            new Response(204),
+            JobFixtures::activation('8'),
+            new Response(204),
+        ]);
+        $outer = $client->createJobWorker($this->options());
+        $inner = $client->createJobWorker($this->options());
+        $outer->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action) use ($inner): void {
+                $action->client()->completeJob((string) $job->getJobKey());
+                $inner->pollOnce(static fn (): array => []);
+            },
+        );
+
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/activation', '/jobs/8/completion'],
+            $this->paths(),
+            'exactly one terminal command per job',
+        );
+    }
+
+    public function testNestedDispatchThenOuterThrowGetsNoFailJob(): void
+    {
+        $client = $this->client([
+            JobFixtures::activation('7'),
+            new Response(204),
+            JobFixtures::activation('8'),
+            new Response(204),
+        ]);
+        $outer = $client->createJobWorker($this->options());
+        $inner = $client->createJobWorker($this->options());
+        $outer->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action) use ($inner): void {
+                $action->complete();
+                $inner->pollOnce(static fn (): array => []);
+
+                throw new \RuntimeException('after the nested dispatch');
+            },
+        );
+
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/activation', '/jobs/8/completion'],
+            $this->paths(),
+            'exactly one terminal command per job',
+        );
+    }
+
     private function options(): JobWorkerOptions
     {
         $record = function (string $message): void {

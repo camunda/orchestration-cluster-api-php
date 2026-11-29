@@ -252,6 +252,19 @@ final class JobWorker
             // the job unless the handler already took a terminal action, then carry on
             // with the batch and keep polling. The message carries the exception class
             // and message only — never the stack trace, which can hold unrelated data.
+            if (!$action->wasHandled() && !JobActionClient::wasHandledFor($jobKey)
+                && JobActionClient::commandSentFor($jobKey)) {
+                // The handler sent a job command for this job itself (e.g. a direct
+                // `client()->completeJob(...)`) and then threw; whatever that command's
+                // outcome, a follow-up failJob would replay or replace it.
+                $this->warn(sprintf(
+                    'Job %s: handler threw after sending a job command (%s); not sending failJob',
+                    $jobKey,
+                    self::failureMessage($throwable),
+                ));
+
+                return;
+            }
             if (!$action->wasHandled() && !JobActionClient::wasHandledFor($jobKey)) {
                 try {
                     $action->fail(
@@ -302,6 +315,13 @@ final class JobWorker
             // The handler already completed, failed or threw an error for this job through
             // another action client (e.g. `client()->jobActions($job)`); a second terminal
             // action would 404 or replace it.
+            return;
+        }
+
+        if (!$action->wasHandled() && JobActionClient::commandSentFor($jobKey)) {
+            // The handler sent a job command for this job itself, e.g. a direct
+            // `client()->completeJob(...)`; whatever its outcome, a second terminal
+            // command would replay or replace it.
             return;
         }
 

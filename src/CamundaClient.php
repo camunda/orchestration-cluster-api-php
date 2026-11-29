@@ -17,6 +17,7 @@ use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Exception\ConfigurationException;
 use Camunda\Orchestration\Http\HttpClientFactory;
+use Camunda\Orchestration\Http\JobCommandTrackingClient;
 use Camunda\Orchestration\Http\ProcessGuardedClient;
 use Camunda\Orchestration\Worker\JobActionClient;
 use Camunda\Orchestration\Worker\JobCommandRetryPolicy;
@@ -164,9 +165,9 @@ final class CamundaClient
     public function api(string $apiClass): object
     {
         if (!isset($this->apiCache[$apiClass])) {
-            $transport = $this->httpClientFactory === null
+            $transport = new JobCommandTrackingClient($this->httpClientFactory === null
                 ? $this->httpClient
-                : new ProcessGuardedClient($this->httpClient, $this->checkOwningProcess(...));
+                : new ProcessGuardedClient($this->httpClient, $this->checkOwningProcess(...)));
             /** @var object $instance */
             $instance = new $apiClass($transport, $this->apiConfig);
             $this->apiCache[$apiClass] = $instance;

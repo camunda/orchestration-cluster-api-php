@@ -59,6 +59,14 @@ final class JobActionClient
      */
     private static array $handledJobs = [];
 
+    /**
+     * Job keys for which a job command was sent since the last reset, by any action client
+     * or by a direct API call, whatever its outcome.
+     *
+     * @var array<string, true>
+     */
+    private static array $sentJobs = [];
+
     /** Number of worker dispatches in progress; outcomes are only recorded inside one. */
     private static int $dispatchDepth = 0;
 
@@ -220,16 +228,21 @@ final class JobActionClient
     {
         self::$failedCommands = [];
         self::$handledJobs = [];
+        self::$sentJobs = [];
     }
 
     /**
-     * Start recording job command outcomes for a worker dispatch (resets them first).
+     * Start recording job command outcomes for a worker dispatch. The outermost dispatch
+     * resets them first; a nested dispatch (a handler polling another worker) keeps the
+     * outer job's record, which is keyed by job.
      *
      * @internal
      */
     public static function beginDispatch(): void
     {
-        self::resetFailedCommand();
+        if (self::$dispatchDepth === 0) {
+            self::resetFailedCommand();
+        }
         ++self::$dispatchDepth;
     }
 
@@ -245,6 +258,29 @@ final class JobActionClient
         if (self::$dispatchDepth === 0) {
             self::resetFailedCommand();
         }
+    }
+
+    /**
+     * Record that a job command for `$jobKey` is about to be sent (only inside a dispatch).
+     *
+     * @internal
+     */
+    public static function recordCommandSent(string $jobKey): void
+    {
+        if (self::$dispatchDepth > 0) {
+            self::$sentJobs[$jobKey] = true;
+        }
+    }
+
+    /**
+     * Whether a job command for `$jobKey` was sent since the last reset, by any action
+     * client or a direct API call, whatever its outcome (applied, failed or unknown).
+     *
+     * @internal
+     */
+    public static function commandSentFor(string $jobKey): bool
+    {
+        return isset(self::$sentJobs[$jobKey]);
     }
 
     /**
@@ -286,6 +322,7 @@ final class JobActionClient
         // outcome.
         $scope = $this->retryPolicy->scope($command, $fenced, $this->deadline());
         $this->lastAttempts = 0;
+        self::recordCommandSent($this->jobKey());
         while (true) {
             $before = $scope->sent();
             try {
