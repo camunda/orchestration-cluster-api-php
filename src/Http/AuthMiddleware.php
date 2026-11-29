@@ -46,7 +46,7 @@ final class AuthMiddleware
             }
             $scope = RetryMiddleware::isJobCommand($request) ? JobCommandRetryScope::active() : null;
             if ($scope !== null && !$scope->maySendNow()) {
-                // Counted by the retry middleware as sent, but it never leaves the process.
+                // Never leaves the process: undo the retry middleware's count, if it made one.
                 $scope->cancelSend();
 
                 return Create::rejectionFor(new RetryExhaustedException(
@@ -55,6 +55,7 @@ final class AuthMiddleware
                     $scope->sent(),
                 ));
             }
+            $scope?->dispatched();
             /** @var array<string, mixed> $options */
             return $handler($request, $options);
         };

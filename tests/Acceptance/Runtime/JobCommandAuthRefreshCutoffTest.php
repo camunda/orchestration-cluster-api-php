@@ -8,7 +8,9 @@ use Camunda\Orchestration\Auth\AuthProvider;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Config\UnfencedFailAndError;
+use Camunda\Orchestration\Exception\RetryExhaustedException;
 use Camunda\Orchestration\Http\AuthMiddleware;
+use Camunda\Orchestration\Http\JobCommandRetryScope;
 use Camunda\Orchestration\Http\RetryMiddleware;
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Worker\JobCommandRetryPolicy;
@@ -17,6 +19,7 @@ use Camunda\Orchestration\Worker\JobWorkerOptions;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
@@ -70,6 +73,60 @@ final class JobCommandAuthRefreshCutoffTest extends TestCase
 
         self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths);
         self::assertSame(0, $mock->count());
+    }
+
+    /**
+     * A stack with AuthMiddleware but no RetryMiddleware: the action client counts each send
+     * after it returns, so a dropped retry was never pre-counted and must not take back the
+     * earlier, real send.
+     */
+    public function testDropInAuthOnlyStackKeepsTheEarlierSendCounted(): void
+    {
+        $scope = new JobCommandRetryScope(10, self::NOW, static fn (): int => self::NOW + 1, static function (int $ms): void {
+        });
+        $scope->recordUncountedSend();
+        $scope->markOutcomeUnknown();
+        $auth = new class () implements AuthProvider {
+            public function getHeaders(): array
+            {
+                return [];
+            }
+        };
+        $handler = (new AuthMiddleware($auth))(static fn (): never => throw new \LogicException('must not be sent'));
+        $request = new Request('POST', 'http://localhost/v2/jobs/7/failure');
+
+        $failure = null;
+        $scope->run(static function () use ($handler, $request, &$failure): void {
+            try {
+                $promise = $handler($request, []);
+                self::assertInstanceOf(\GuzzleHttp\Promise\PromiseInterface::class, $promise);
+                $promise->wait();
+            } catch (RetryExhaustedException $e) {
+                $failure = $e;
+            }
+        });
+
+        self::assertInstanceOf(RetryExhaustedException::class, $failure);
+        self::assertSame(1, $failure->getAttempts());
+        self::assertSame(1, $scope->sent());
+        self::assertSame(2, $scope->handled());
+    }
+
+    /**
+     * A pre-counted request (RetryMiddleware in the stack) that is dropped is taken back.
+     */
+    public function testDropOfPreCountedRequestIsTakenBack(): void
+    {
+        $scope = new JobCommandRetryScope(10, self::NOW, static fn (): int => self::NOW + 1, static function (int $ms): void {
+        });
+        $scope->recordSend();
+        $scope->dispatched();
+        $scope->markOutcomeUnknown();
+        $scope->recordSend();
+        $scope->cancelSend();
+
+        self::assertSame(1, $scope->sent());
+        self::assertSame(2, $scope->handled());
     }
 
     /**

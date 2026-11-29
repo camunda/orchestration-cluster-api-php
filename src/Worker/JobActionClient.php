@@ -385,7 +385,7 @@ final class JobActionClient
     private function countUnscopedSend(JobCommandRetryScope $scope, int $before): void
     {
         if ($scope->handled() === $before) {
-            $scope->recordSend();
+            $scope->recordUncountedSend();
         }
     }
 

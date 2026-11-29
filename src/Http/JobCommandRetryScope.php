@@ -29,6 +29,13 @@ final class JobCommandRetryScope
     /** Requests dropped at the lease cutoff before they were sent. */
     private int $dropped = 0;
 
+    /**
+     * Whether the request now being prepared was already counted by {@see recordSend()}
+     * (the retry middleware counts before handing it on). False in a stack without the
+     * retry middleware, where the action client counts the request after it returns.
+     */
+    private bool $pendingCounted = false;
+
     /** Whether an earlier request of this command had an unknown outcome. */
     private bool $outcomeUnknown = false;
 
@@ -70,19 +77,36 @@ final class JobCommandRetryScope
         }
     }
 
-    /** Record that a request is about to be sent. */
+    /** Record that a request is about to be sent (counted before it reaches the transport). */
     public function recordSend(): void
     {
         ++$this->sent;
+        $this->pendingCounted = true;
+    }
+
+    /** Record a request that was sent without being counted beforehand. */
+    public function recordUncountedSend(): void
+    {
+        ++$this->sent;
+        $this->pendingCounted = false;
+    }
+
+    /** The request being prepared goes to the transport: its pre-count (if any) stands. */
+    public function dispatched(): void
+    {
+        $this->pendingCounted = false;
     }
 
     /**
-     * Take back a recorded send that was dropped before it reached the transport (the
-     * lease cutoff passed while the request was being prepared).
+     * Record a request dropped before it reached the transport (the lease cutoff passed
+     * while it was being prepared), taking back its send count only if it was pre-counted.
      */
     public function cancelSend(): void
     {
-        $this->sent = max(0, $this->sent - 1);
+        if ($this->pendingCounted) {
+            $this->sent = max(0, $this->sent - 1);
+            $this->pendingCounted = false;
+        }
         ++$this->dropped;
     }
 
