@@ -46,6 +46,14 @@ final class ConfigResolver
         'CAMUNDA_WORKER_MAX_CONCURRENT_JOBS',
         'CAMUNDA_WORKER_REQUEST_TIMEOUT',
         'CAMUNDA_WORKER_NAME',
+<<<<<<< HEAD
+=======
+        'CAMUNDA_SDK_HTTP_RETRY_MAX_ATTEMPTS',
+        'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS',
+        'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS',
+        'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED',
+        'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS',
+>>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
         'CAMUNDA_MTLS_CERT_PATH',
         'CAMUNDA_MTLS_KEY_PATH',
         'CAMUNDA_MTLS_CA_PATH',
@@ -81,6 +89,14 @@ final class ConfigResolver
             ['variable' => 'CAMUNDA_WORKER_TIMEOUT', 'default' => '60000', 'description' => 'Default job activation timeout, in milliseconds.'],
             ['variable' => 'CAMUNDA_WORKER_REQUEST_TIMEOUT', 'default' => '10000', 'description' => 'Default long-poll request timeout, in milliseconds.'],
             ['variable' => 'CAMUNDA_WORKER_NAME', 'default' => '', 'description' => 'Default worker name reported when activating jobs.'],
+<<<<<<< HEAD
+=======
+            ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_MAX_ATTEMPTS', 'default' => '3', 'description' => 'Maximum total HTTP attempts (including the first) for transient failures: 429, broker backpressure (`RESOURCE_EXHAUSTED` on 500/503) and, for idempotent methods, connection failures. `1` disables retry. Applies to the SDK-built HTTP client only; the job-activation long poll is never retried.'],
+            ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS', 'default' => '100', 'description' => 'Base delay in milliseconds for exponential backoff with full jitter between HTTP retries. A `Retry-After` header raises the wait to at least the server value (capped at 60 seconds).'],
+            ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 'default' => '2000', 'description' => 'Maximum delay cap in milliseconds for HTTP retry backoff.'],
+            ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED', 'default' => 'off', 'description' => 'Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it.'],
+            ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 'default' => '2000', 'description' => 'Safety margin in milliseconds before the job deadline at which `within-lease` retries stop.'],
+>>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
             ['variable' => 'CAMUNDA_MTLS_CERT_PATH', 'default' => '', 'description' => 'Path to the client certificate for mutual TLS.'],
             ['variable' => 'CAMUNDA_MTLS_KEY_PATH', 'default' => '', 'description' => 'Path to the client private key for mutual TLS.'],
             ['variable' => 'CAMUNDA_MTLS_CA_PATH', 'default' => '', 'description' => 'Path to the CA bundle used to verify the server certificate.'],
@@ -129,6 +145,14 @@ final class ConfigResolver
             workerTimeoutMs: self::intValue($merged, 'CAMUNDA_WORKER_TIMEOUT', 60000),
             workerRequestTimeoutMs: self::intValue($merged, 'CAMUNDA_WORKER_REQUEST_TIMEOUT', 10000),
             workerName: self::value($merged, 'CAMUNDA_WORKER_NAME'),
+<<<<<<< HEAD
+=======
+            httpRetryMaxAttempts: max(1, self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_MAX_ATTEMPTS', 3)),
+            httpRetryBaseDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS', 100),
+            httpRetryMaxDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 2000),
+            jobCommandRetryUnfencedFailAndError: self::resolveUnfenced($merged),
+            jobCommandRetryLeaseMarginMs: self::resolveLeaseMargin($merged),
+>>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
         );
     }
 
@@ -260,6 +284,43 @@ final class ConfigResolver
                 . 'CAMUNDA_AUTH_STRATEGY=BASIC.'
             );
         }
+    }
+
+    /**
+     * @param array<string, string> $merged
+     */
+    private static function resolveUnfenced(array $merged): UnfencedFailAndError
+    {
+        $raw = self::value($merged, 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED');
+        if ($raw === null) {
+            return UnfencedFailAndError::Off;
+        }
+        $mode = UnfencedFailAndError::tryFrom(strtolower($raw));
+        if ($mode === null) {
+            throw new ConfigurationException(
+                "CAMUNDA_JOB_COMMAND_RETRY_UNFENCED must be one of off, within-lease (got \"$raw\")."
+            );
+        }
+
+        return $mode;
+    }
+
+    /**
+     * @param array<string, string> $merged
+     */
+    private static function resolveLeaseMargin(array $merged): int
+    {
+        $raw = self::value($merged, 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS');
+        if ($raw === null) {
+            return 2000;
+        }
+        if (preg_match('/^\d+$/', $raw) !== 1 || strlen($raw) > 12) {
+            throw new ConfigurationException(
+                "CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS must be a non-negative integer (got \"$raw\")."
+            );
+        }
+
+        return (int) $raw;
     }
 
     /**
