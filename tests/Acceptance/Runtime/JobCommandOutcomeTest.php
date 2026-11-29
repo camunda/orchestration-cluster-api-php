@@ -395,6 +395,56 @@ final class JobCommandOutcomeTest extends TestCase
         );
     }
 
+    public function testNestedReactivationOfTheSameJobIsAutoCompleted(): void
+    {
+        $client = $this->client([
+            JobFixtures::activation('7'),
+            new Response(204),
+            JobFixtures::activation('7'),
+            new Response(204),
+        ]);
+        $outer = $client->createJobWorker($this->options());
+        $inner = $client->createJobWorker($this->options());
+        $outer->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action) use ($inner): void {
+                $action->fail(1, 'retry later');
+                $inner->pollOnce(static fn (): array => []);
+            },
+        );
+
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/failure', '/jobs/activation', '/jobs/7/completion'],
+            $this->paths(),
+            'the inner activation gets its own record and is auto-completed',
+        );
+    }
+
+    public function testNestedReactivationOfTheSameJobGetsFailJobWhenItsHandlerThrows(): void
+    {
+        $client = $this->client([
+            JobFixtures::activation('7'),
+            new Response(204),
+            JobFixtures::activation('7'),
+            new Response(204),
+        ]);
+        $outer = $client->createJobWorker($this->options());
+        $inner = $client->createJobWorker($this->options());
+        $outer->pollOnce(
+            static function (ActivatedJobResult $job, JobActionClient $action) use ($inner): void {
+                $action->fail(1, 'retry later');
+                $inner->pollOnce(static function (): never {
+                    throw new \RuntimeException('inner handler failed');
+                });
+            },
+        );
+
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/failure', '/jobs/activation', '/jobs/7/failure'],
+            $this->paths(),
+            'the inner activation\'s handler failure is reported',
+        );
+    }
+
     private function options(): JobWorkerOptions
     {
         $record = function (string $message): void {

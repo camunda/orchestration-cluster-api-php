@@ -70,6 +70,14 @@ final class JobActionClient
     /** Number of worker dispatches in progress; outcomes are only recorded inside one. */
     private static int $dispatchDepth = 0;
 
+    /**
+     * The records of the enclosing dispatches, saved when a nested dispatch starts and
+     * restored when it ends, so each dispatch (activation) sees only its own records.
+     *
+     * @var list<array{0: array<string, array{jobKey: string, command: string, failure: \Throwable}>, 1: array<string, true>, 2: array<string, true>}>
+     */
+    private static array $outerRecords = [];
+
     private readonly JobCommandRetryPolicy $retryPolicy;
 
     /**
@@ -232,32 +240,40 @@ final class JobActionClient
     }
 
     /**
-     * Start recording job command outcomes for a worker dispatch. The outermost dispatch
-     * resets them first; a nested dispatch (a handler polling another worker) keeps the
-     * outer job's record, which is keyed by job.
+     * Start recording job command outcomes for a worker dispatch, from a clean record.
+     * A nested dispatch (a handler polling another worker) saves the outer dispatch's
+     * records and gets its own, so a reactivation of the same job key starts fresh;
+     * `endDispatch()` restores the outer records.
      *
      * @internal
      */
     public static function beginDispatch(): void
     {
-        if (self::$dispatchDepth === 0) {
-            self::resetFailedCommand();
+        if (self::$dispatchDepth > 0) {
+            self::$outerRecords[] = [self::$failedCommands, self::$handledJobs, self::$sentJobs];
         }
+        self::resetFailedCommand();
         ++self::$dispatchDepth;
     }
 
     /**
-     * Stop recording job command outcomes; clears them when no dispatch remains, so
-     * standalone `jobActions()` use outside a worker never accumulates process-wide state.
+     * Stop recording job command outcomes for a dispatch: restores the enclosing
+     * dispatch's records, or clears them when no dispatch remains, so standalone
+     * `jobActions()` use outside a worker never accumulates process-wide state.
      *
      * @internal
      */
     public static function endDispatch(): void
     {
         self::$dispatchDepth = max(0, self::$dispatchDepth - 1);
-        if (self::$dispatchDepth === 0) {
+        $outer = self::$dispatchDepth > 0 ? array_pop(self::$outerRecords) : null;
+        if ($outer === null) {
+            self::$outerRecords = [];
             self::resetFailedCommand();
+
+            return;
         }
+        [self::$failedCommands, self::$handledJobs, self::$sentJobs] = $outer;
     }
 
     /**
