@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration;
 
+use Camunda\Orchestration\Api\Api\JobApi;
 use Camunda\Orchestration\Api\Api\ResourceApi;
 use Camunda\Orchestration\Api\Configuration as ApiConfiguration;
+use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\Api\Model\DeploymentResult;
 use Camunda\Orchestration\Api\Model\ProblemDetail;
 use Camunda\Orchestration\Auth\AuthProvider;
@@ -15,11 +17,15 @@ use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Exception\ConfigurationException;
 use Camunda\Orchestration\Http\HttpClientFactory;
+use Camunda\Orchestration\Http\JobCommandTrackingClient;
 use Camunda\Orchestration\Http\ProcessGuardedClient;
+use Camunda\Orchestration\Worker\JobActionClient;
+use Camunda\Orchestration\Worker\JobCommandRetryPolicy;
 use Camunda\Orchestration\Worker\JobWorker;
 use Camunda\Orchestration\Worker\JobWorkerOptions;
 use GuzzleHttp\ClientInterface;
 use Http\Discovery\Psr18ClientDiscovery;
+use Psr\Log\LoggerInterface;
 
 /**
  * The Camunda 8 Orchestration Cluster SDK — synchronous client.
@@ -159,9 +165,9 @@ final class CamundaClient
     public function api(string $apiClass): object
     {
         if (!isset($this->apiCache[$apiClass])) {
-            $transport = $this->httpClientFactory === null
+            $transport = new JobCommandTrackingClient($this->httpClientFactory === null
                 ? $this->httpClient
-                : new ProcessGuardedClient($this->httpClient, $this->checkOwningProcess(...));
+                : new ProcessGuardedClient($this->httpClient, $this->checkOwningProcess(...)));
             /** @var object $instance */
             $instance = new $apiClass($transport, $this->apiConfig);
             $this->apiCache[$apiClass] = $instance;
@@ -250,6 +256,28 @@ final class CamundaClient
         /** @var ResourceApi $resourceApi */
         $resourceApi = $this->api(ResourceApi::class);
         return $resourceApi->createDeployment($resources, $tenantId);
+    }
+
+    /**
+     * The action client for a job activated outside a {@see JobWorker} (e.g. through
+     * `activateJobs()`): complete, fail or throw an error for it.
+     *
+     * Its commands carry the job's lease token when the job was activated with
+     * `withLease`, and follow the job-command retry rule (issue #198) configured on this
+     * client (`CAMUNDA_JOB_COMMAND_RETRY_*`). When you send a job command yourself by key,
+     * set `jobLeaseToken` on the request: a leased job rejects commands without it.
+     */
+    public function jobActions(ActivatedJobResult $job, ?LoggerInterface $logger = null): JobActionClient
+    {
+        /** @var JobApi $jobApi */
+        $jobApi = $this->api(JobApi::class);
+
+        return new JobActionClient(
+            $jobApi,
+            $job,
+            $this,
+            JobCommandRetryPolicy::fromConfiguration($this->config, logger: $logger),
+        );
     }
 
     /**

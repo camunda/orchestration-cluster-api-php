@@ -46,6 +46,10 @@ use Psr\Http\Message\ResponseInterface;
  * server's value, bounded by {@see MAX_RETRY_AFTER_MS}. The wait is passed to the handler
  * through Guzzle's `delay` request option, so async requests do not block.
  *
+ * While {@see \Camunda\Orchestration\Worker\JobActionClient} sends a job command, the
+ * command's {@see JobCommandRetryScope} sets the attempt budget (shared with the action
+ * client's retries of unknown outcomes) and the lease cutoff for unfenced fail/error.
+ *
  * When every attempt fails the middleware throws {@see RetryExhaustedException}. With
  * `maxAttempts` of `1` it is a pass-through.
  */
@@ -97,6 +101,10 @@ final class RetryMiddleware
     public function __invoke(callable $handler): callable
     {
         return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+            $scope = self::isJobCommand($request) ? JobCommandRetryScope::active() : null;
+            if ($scope !== null) {
+                return $this->scopedAttempt($handler, $request, $options, $scope, self::bodyStart($request));
+            }
             if ($this->maxAttempts === 1 || self::isJobActivation($request)) {
                 return $handler($request, $options);
             }
@@ -149,6 +157,59 @@ final class RetryMiddleware
 
                 $options['delay'] = $this->delayMs($attempt, null);
                 return $this->attempt($handler, $request, $options, $attempt + 1, $bodyStart);
+            },
+        );
+    }
+
+    /**
+     * A job command sent by the action client: the attempt budget and lease cutoff are the
+     * command's {@see JobCommandRetryScope}, shared with the action client's own retries of
+     * unknown outcomes. The backoff is waited here, then the cutoff is checked again right
+     * before the resend.
+     *
+     * @param callable(RequestInterface, array<int|string, mixed>): PromiseInterface $handler
+     * @param array<int|string, mixed> $options
+     */
+    private function scopedAttempt(
+        callable $handler,
+        RequestInterface $request,
+        array $options,
+        JobCommandRetryScope $scope,
+        int $bodyStart,
+    ): PromiseInterface {
+        $scope->recordSend();
+
+        return $handler($request, $options)->then(
+            function (ResponseInterface $response) use ($handler, $request, $options, $scope, $bodyStart) {
+                [$response, $retryable] = $this->classify($response, true);
+                if (!$retryable) {
+                    return $response;
+                }
+                if (!self::rewind($request, $bodyStart)) {
+                    return $response;
+                }
+                if (!$scope->waitAndMaySend($this->delayMs($scope->sent(), $response))) {
+                    throw $this->exhaustedByResponse($response, $scope->sent());
+                }
+
+                return $this->scopedAttempt($handler, $request, $options, $scope, $bodyStart);
+            },
+            function (mixed $reason) use ($handler, $request, $options, $scope, $bodyStart) {
+                if (!$reason instanceof \Throwable || !self::isRetryableTransportFailure($reason, $request)) {
+                    return Create::rejectionFor($reason);
+                }
+                if (!self::rewind($request, $bodyStart)) {
+                    return Create::rejectionFor($reason);
+                }
+                if (!$scope->waitAndMaySend($this->delayMs($scope->sent(), null))) {
+                    return Create::rejectionFor(new RetryExhaustedException(
+                        sprintf('[0] Request failed after %d attempts: %s', $scope->sent(), $reason->getMessage()),
+                        0,
+                        $scope->sent(),
+                    ));
+                }
+
+                return $this->scopedAttempt($handler, $request, $options, $scope, $bodyStart);
             },
         );
     }
