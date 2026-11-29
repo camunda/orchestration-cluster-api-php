@@ -8,7 +8,6 @@ use Camunda\Orchestration\Api\ApiException;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Config\ConfigResolver;
-use Camunda\Orchestration\Exception\RetryExhaustedException;
 use Camunda\Orchestration\Http\RetryMiddleware;
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Worker\JobActionClient;
@@ -47,26 +46,32 @@ final class JobCommandOutcomeTest extends TestCase
     }
 
     #[DataProvider('unknownOutcomeStatuses')]
-    public function testUnknownOutcomeOnAutoCompletionIsSentOnceWithNoFailJob(int $status): void
+    public function testUnknownOutcomeOnAutoCompletionIsRetriedUntilExhaustedWithNoFailJob(int $status): void
     {
+        $unknown = JobFixtures::problem($status, 'RESOURCE_EXHAUSTED', 'outcome unknown');
         $processed = $this->client([
             JobFixtures::activation('7', '8'),
-            JobFixtures::problem($status, 'RESOURCE_EXHAUSTED', 'outcome unknown'),
+            $unknown,
+            $unknown,
+            $unknown,
             new Response(204),
         ])->createJobWorker($this->options())->pollOnce(static fn (): array => ['ok' => true]);
 
         self::assertSame(2, $processed, 'the dispatch loop carries on with the batch');
         self::assertSame(
-            ['/jobs/activation', '/jobs/7/completion', '/jobs/8/completion'],
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion', '/jobs/7/completion', '/jobs/8/completion'],
             $this->paths(),
-            'exactly one completion request for job 7 and no failJob',
+            'completion of job 7 is retried (issue #198) and no failJob is sent',
         );
         self::assertCount(1, $this->warnings);
-        self::assertStringContainsString('Job 7: job command outcome unknown (HTTP ' . $status . ')', $this->warnings[0]);
-        self::assertStringContainsString('may have completed', $this->warnings[0]);
+        self::assertStringContainsString(
+            'Job 7: completeJob outcome unknown after 3 attempts (HTTP ' . $status . ')',
+            $this->warnings[0],
+        );
+        self::assertStringContainsString('will time out and be re-activated', $this->warnings[0]);
     }
 
-    public function testReadTimeoutOnCompletionIsNotRetriedAndNotFailed(): void
+    public function testReadTimeoutOnCompletionIsRetriedAndNotFailed(): void
     {
         $timeout = static fn (RequestInterface $request): ConnectException => new ConnectException(
             'cURL error 28: Operation timed out',
@@ -74,12 +79,16 @@ final class JobCommandOutcomeTest extends TestCase
             null,
             ['errno' => 28],
         );
-        $this->client([JobFixtures::activation('7'), $timeout])
+        $this->client([JobFixtures::activation('7'), $timeout, $timeout, $timeout])
             ->createJobWorker($this->options())
             ->pollOnce(static fn (): array => []);
 
-        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths());
-        self::assertStringContainsString('outcome unknown (no response)', $this->warnings[0]);
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion', '/jobs/7/completion'],
+            $this->paths(),
+        );
+        self::assertCount(1, $this->warnings);
+        self::assertStringContainsString('after 3 attempts (no response)', $this->warnings[0]);
     }
 
     public function testUnknownOutcomeOfAnExplicitActionDoesNotFailTheJob(): void
@@ -87,21 +96,21 @@ final class JobCommandOutcomeTest extends TestCase
         $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
             ->createJobWorker($this->options())
             ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action): null {
-                $action->complete();
+                $action->fail(1, 'x');
 
                 return null;
             });
 
-        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths());
+        self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths());
         self::assertCount(1, $this->warnings);
     }
 
     public function testWrappedUnknownOutcomeOfAnExplicitActionDoesNotAbortTheBatch(): void
     {
-        foreach (['complete', 'fail', 'error'] as $method) {
+        foreach (['complete' => 3, 'fail' => 1, 'error' => 1] as $method => $sent) {
             $this->requests = [];
             $this->warnings = [];
-            $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+            $this->client([JobFixtures::activation('7'), ...array_fill(0, $sent, JobFixtures::problem(504, 'GATEWAY_TIMEOUT'))])
                 ->createJobWorker($this->options())
                 ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): never {
                     try {
@@ -116,7 +125,7 @@ final class JobCommandOutcomeTest extends TestCase
                     throw new \LogicException('unreachable');
                 });
 
-            self::assertCount(2, $this->paths(), $method);
+            self::assertCount(1 + $sent, $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
         }
     }
@@ -152,7 +161,8 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete', 'error'] as $method) {
             $this->requests = [];
             $this->warnings = [];
-            $this->client([JobFixtures::activation('7'), JobFixtures::problem(504, 'GATEWAY_TIMEOUT')])
+            $sent = $method === 'complete' ? 3 : 1;
+            $this->client([JobFixtures::activation('7'), ...array_fill(0, $sent, JobFixtures::problem(504, 'GATEWAY_TIMEOUT'))])
                 ->createJobWorker($this->options())
                 ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): null {
                     try {
@@ -164,7 +174,7 @@ final class JobCommandOutcomeTest extends TestCase
                 });
 
             $path = $method === 'complete' ? '/jobs/7/completion' : '/jobs/7/error';
-            self::assertSame(['/jobs/activation', $path], $this->paths(), $method);
+            self::assertSame(['/jobs/activation', ...array_fill(0, $sent, $path)], $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
             self::assertStringContainsString('not auto-completing', implode("\n", $this->warnings));
         }
@@ -202,22 +212,21 @@ final class JobCommandOutcomeTest extends TestCase
         self::assertSame([], $this->warnings);
     }
 
-    public function testExhaustedNotAppliedCompletionStillSurfaces(): void
+    public function testExhaustedNotAppliedCompletionIsLoggedOnceWithNoFailJob(): void
     {
-        $worker = $this->client([
+        $this->client([
             JobFixtures::activation('7'),
             JobFixtures::problem(503, 'UNAVAILABLE'),
             JobFixtures::problem(503, 'UNAVAILABLE'),
             JobFixtures::problem(503, 'UNAVAILABLE'),
-        ])->createJobWorker($this->options());
+        ])->createJobWorker($this->options())->pollOnce(static fn (): array => []);
 
-        try {
-            $worker->pollOnce(static fn (): array => []);
-            self::fail('Expected RetryExhaustedException');
-        } catch (RetryExhaustedException $e) {
-            self::assertSame(503, $e->getCode());
-        }
-        self::assertCount(4, $this->requests);
+        self::assertSame(
+            ['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion', '/jobs/7/completion'],
+            $this->paths(),
+        );
+        self::assertCount(1, $this->warnings);
+        self::assertStringContainsString('Job 7: completeJob outcome unknown after 3 attempts (HTTP 503)', $this->warnings[0]);
     }
 
     public function testNotFoundIsLoggedWithoutStackTraceAndStillSurfaces(): void

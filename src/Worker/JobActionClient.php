@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Camunda\Orchestration\Worker;
 
 use Camunda\Orchestration\Api\Api\JobApi;
+use Camunda\Orchestration\Api\ApiException;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\Api\Model\JobCompletionRequest;
 use Camunda\Orchestration\Api\Model\JobErrorRequest;
 use Camunda\Orchestration\Api\Model\JobFailRequest;
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Exception\RetryExhaustedException;
 
 /**
  * The action surface handed to a job handler: complete, fail, or raise a BPMN error
@@ -17,6 +19,12 @@ use Camunda\Orchestration\CamundaClient;
  *
  * Exactly one terminal action should be taken per job. Once an action is taken the
  * worker will not auto-complete.
+ *
+ * When the job was activated with a lease, every command carries its `jobLeaseToken`.
+ * A command whose outcome is unknown (504, 502, 500, timeout, connection reset after
+ * send) is sent again as {@see JobCommandRetryPolicy} allows (issue #198). On such a
+ * retry, `404` (the first attempt landed, or the job is gone) and, for a leased command,
+ * `409` (the job was re-activated) count as done.
  */
 final class JobActionClient
 {
@@ -28,11 +36,26 @@ final class JobActionClient
     /** The exception the interrupted terminal-action request threw, if any. */
     private ?\Throwable $actionFailure = null;
 
+    /** @var 'completeJob'|'failJob'|'throwError'|null */
+    private ?string $lastCommand = null;
+
+    private int $lastAttempts = 0;
+
+    private readonly JobCommandRetryPolicy $retryPolicy;
+
+    /**
+     * @param JobCommandRetryPolicy|null $retryPolicy Retry of unknown outcomes; defaults to
+     *        the client's configuration, or the built-in defaults without a client.
+     */
     public function __construct(
         private readonly JobApi $jobApi,
         private readonly ActivatedJobResult $job,
         private readonly ?CamundaClient $client = null,
+        ?JobCommandRetryPolicy $retryPolicy = null,
     ) {
+        $this->retryPolicy = $retryPolicy ?? ($client !== null
+            ? JobCommandRetryPolicy::fromConfiguration($client->configuration())
+            : new JobCommandRetryPolicy());
     }
 
     /**
@@ -64,7 +87,10 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->send(fn () => $this->jobApi->completeJob($this->jobKey(), $request));
+        if ($this->job->getJobLeaseToken() !== null) {
+            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        }
+        $this->send('completeJob', fn () => $this->jobApi->completeJob($this->jobKey(), $request));
     }
 
     /**
@@ -85,7 +111,10 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->send(fn () => $this->jobApi->failJob($this->jobKey(), $request));
+        if ($this->job->getJobLeaseToken() !== null) {
+            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        }
+        $this->send('failJob', fn () => $this->jobApi->failJob($this->jobKey(), $request));
     }
 
     /**
@@ -103,7 +132,10 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->send(fn () => $this->jobApi->throwJobError($this->jobKey(), $request));
+        if ($this->job->getJobLeaseToken() !== null) {
+            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        }
+        $this->send('throwError', fn () => $this->jobApi->throwJobError($this->jobKey(), $request));
     }
 
     public function wasHandled(): bool
@@ -138,21 +170,107 @@ final class JobActionClient
     }
 
     /**
+     * The command of the last terminal action (`completeJob`, `failJob`, `throwError`).
+     *
+     * @internal
+     */
+    public function lastCommand(): ?string
+    {
+        return $this->lastCommand;
+    }
+
+    /**
+     * How many times the last terminal action was sent (not counting HTTP-layer retries
+     * of a command that was not applied).
+     *
+     * @internal
+     */
+    public function lastAttempts(): int
+    {
+        return $this->lastAttempts;
+    }
+
+    /**
+     * @param 'completeJob'|'failJob'|'throwError' $command
      * @param callable(): mixed $request
      */
-    private function send(callable $request): void
+    private function send(string $command, callable $request): void
     {
         $this->actionInFlight = true;
         $this->actionFailure = null;
-        try {
-            $request();
-        } catch (\Throwable $failure) {
-            $this->actionFailure = $failure;
+        $this->lastCommand = $command;
+        $fenced = $this->job->getJobLeaseToken() !== null;
+        $attempt = 0;
+        while (true) {
+            ++$attempt;
+            $this->lastAttempts = $attempt;
+            try {
+                $request();
+                break;
+            } catch (\Throwable $failure) {
+                if ($attempt > 1 && $this->retryLanded($failure, $command, $fenced)) {
+                    break;
+                }
+                $delay = self::isUnknownOutcome($failure)
+                    ? $this->retryPolicy->nextDelayMs($command, $fenced, $this->deadline(), $attempt)
+                    : null;
+                if ($delay === null) {
+                    $this->actionFailure = $failure;
 
-            throw $failure;
+                    throw $failure;
+                }
+                $this->retryPolicy->sleep($delay);
+            }
         }
         $this->actionInFlight = false;
         $this->handled = true;
+    }
+
+    /**
+     * Whether a retry's failure means the command is done: `404` (the first attempt landed,
+     * or the job is gone), or `409` on a leased command (the job was re-activated).
+     */
+    private function retryLanded(\Throwable $failure, string $command, bool $fenced): bool
+    {
+        if (!$failure instanceof ApiException || $failure instanceof RetryExhaustedException) {
+            return false;
+        }
+        $logger = $this->retryPolicy->logger;
+        if ($failure->getCode() === 404) {
+            $logger?->debug(sprintf('Job %s: %s retry got 404; the first attempt landed or the job is gone', $this->jobKey(), $command));
+
+            return true;
+        }
+        if ($fenced && $failure->getCode() === 409) {
+            $logger?->info(sprintf('Job %s: %s retry got 409; the job was re-activated (stale lease token)', $this->jobKey(), $command));
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * An outcome that leaves open whether the command was applied: `500`, `502`, `504`,
+     * or no response after the request may have been sent. Not-applied failures (429,
+     * 503, refused connection) are retried by the HTTP layer and surface as exhausted.
+     *
+     * @internal
+     */
+    public static function isUnknownOutcome(\Throwable $failure): bool
+    {
+        return $failure instanceof ApiException
+            && !$failure instanceof RetryExhaustedException
+            && \in_array($failure->getCode(), [0, 500, 502, 504], true);
+    }
+
+    private function deadline(): int
+    {
+        try {
+            return $this->job->getDeadline();
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     private function jobKey(): string

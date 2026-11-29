@@ -35,10 +35,33 @@ final class JobWorker
 {
     private bool $running = false;
 
+    private readonly JobCommandRetryPolicy $retryPolicy;
+
+    /**
+     * @param JobCommandRetryPolicy|null $retryPolicy Overrides the policy resolved from the
+     *        worker options and client configuration (for tests).
+     */
     public function __construct(
         private readonly CamundaClient $client,
         private readonly JobWorkerOptions $options,
+        ?JobCommandRetryPolicy $retryPolicy = null,
     ) {
+        $this->retryPolicy = $retryPolicy ?? JobCommandRetryPolicy::fromConfiguration(
+            $client->configuration(),
+            $options->unfencedFailAndError,
+            $options->leaseMarginMs,
+            $options->logger,
+        );
+    }
+
+    /**
+     * The job-command retry policy this worker applies (issue #198).
+     *
+     * @internal
+     */
+    public function jobCommandRetryPolicy(): JobCommandRetryPolicy
+    {
+        return $this->retryPolicy;
     }
 
     /**
@@ -139,6 +162,9 @@ final class JobWorker
         // default only applies when the field is sent, and unset optional fields are
         // omitted from the request body (issue #53).
         $request->setTenantFilter(TenantFilterEnum::PROVIDED);
+        if ($this->options->withLease !== null) {
+            $request->setWithLease($this->options->withLease);
+        }
 
         [$result, $httpStatus, $headers] = $this->jobApi()->activateJobsWithHttpInfo($request);
         if ($result instanceof ProblemDetail || $httpStatus < 200 || $httpStatus > 299) {
@@ -173,7 +199,7 @@ final class JobWorker
         $client ??= $this->client;
         /** @var JobApi $jobApi */
         $jobApi = $client->api(JobApi::class);
-        $action = new JobActionClient($jobApi, $job, $client);
+        $action = new JobActionClient($jobApi, $job, $client, $this->retryPolicy);
 
         try {
             $result = $handler instanceof JobHandler
@@ -181,7 +207,7 @@ final class JobWorker
                 : $handler($job, $action);
         } catch (\Throwable $throwable) {
             if ($action->hasInterruptedAction()
-                && $this->absorbJobCommandFailure($action->interruptedActionFailure() ?? $throwable, $job)) {
+                && $this->absorbJobCommandFailure($action->interruptedActionFailure() ?? $throwable, $job, $action)) {
                 // Classify the command's own failure, not what the handler rethrew: a
                 // handler that wraps a caught 504 must not abort the batch.
                 return;
@@ -207,7 +233,7 @@ final class JobWorker
                         errorMessage: self::failureMessage($throwable),
                     );
                 } catch (\Throwable $failure) {
-                    if (!$this->absorbJobCommandFailure($failure, $job)) {
+                    if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
                         throw $failure;
                     }
                 }
@@ -239,7 +265,7 @@ final class JobWorker
             try {
                 $action->complete(\is_array($result) ? $result : []);
             } catch (\Throwable $failure) {
-                if (!$this->absorbJobCommandFailure($failure, $job)) {
+                if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
                     throw $failure;
                 }
             }
@@ -248,38 +274,43 @@ final class JobWorker
 
     /**
      * Handle a failed job command (complete, fail, throw error) whose failure must not stop
-     * the worker (issue #193), and report whether it was absorbed.
+     * the worker (issues #193, #198), and report whether it was absorbed. A job command's
+     * failure never leads to a `failJob` for that job.
      *
      * - `404`: the job is gone (already completed, failed or timed out). Logged as a warning
      *   without a stack trace, then still propagated as a failed action (not absorbed).
      * - Unknown outcome (`500`, `502`, `504`, or no response after the request may have been
-     *   sent): the command may have been applied, so no follow-up `failJob` is sent. Logged
-     *   as a warning; if the command was not applied, the job's lease timeout re-activates it.
-     *
-     * Any other failure (e.g. retries exhausted on `429`/`503`: the command was not applied)
-     * is not handled here and keeps propagating.
+     *   sent), after any retries the policy allows: logged once as a warning; if the command
+     *   was not applied, the job's lease timeout re-activates it.
+     * - Retries exhausted on a not-applied failure (`429`, `503`, refused connection): the
+     *   engine is unreachable, so a `failJob` would fail too. Logged once as a warning.
      */
-    private function absorbJobCommandFailure(\Throwable $failure, ActivatedJobResult $job): bool
+    private function absorbJobCommandFailure(\Throwable $failure, ActivatedJobResult $job, ?JobActionClient $action = null): bool
     {
-        if (!$failure instanceof ApiException || $failure instanceof RetryExhaustedException) {
+        if (!$failure instanceof ApiException) {
             return false;
         }
         $status = $failure->getCode();
         $key = (string) $job->getJobKey();
-        if ($status === 404) {
-            // Still reported as a failed action: it propagates, as before.
-            $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', $key));
-
-            return false;
-        }
-        if (\in_array($status, [0, 500, 502, 504], true)) {
+        $command = $action?->lastCommand() ?? 'job command';
+        $attempts = $failure instanceof RetryExhaustedException
+            ? max($failure->getAttempts(), $action?->lastAttempts() ?? 1)
+            : max(1, $action?->lastAttempts() ?? 1);
+        if ($failure instanceof RetryExhaustedException || JobActionClient::isUnknownOutcome($failure)) {
             $this->warn(sprintf(
-                'Job %s: job command outcome unknown (%s); the job may have completed, otherwise it will time out and be re-activated',
+                'Job %s: %s outcome unknown after %d attempt%s (%s); the job may have completed, otherwise it will time out and be re-activated',
                 $key,
+                $command,
+                $attempts,
+                $attempts === 1 ? '' : 's',
                 $status === 0 ? 'no response' : 'HTTP ' . $status,
             ));
 
             return true;
+        }
+        if ($status === 404) {
+            // Still reported as a failed action: it propagates, as before.
+            $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', $key));
         }
 
         return false;

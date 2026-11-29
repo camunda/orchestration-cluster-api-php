@@ -49,6 +49,8 @@ final class ConfigResolver
         'CAMUNDA_SDK_HTTP_RETRY_MAX_ATTEMPTS',
         'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS',
         'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS',
+        'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED',
+        'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS',
         'CAMUNDA_MTLS_CERT_PATH',
         'CAMUNDA_MTLS_KEY_PATH',
         'CAMUNDA_MTLS_CA_PATH',
@@ -87,6 +89,8 @@ final class ConfigResolver
             ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_MAX_ATTEMPTS', 'default' => '3', 'description' => 'Maximum total HTTP attempts (including the first) for transient failures: 429, broker backpressure (`RESOURCE_EXHAUSTED` on 500/503) and, for idempotent methods, connection failures. `1` disables retry. Applies to the SDK-built HTTP client only; the job-activation long poll is never retried.'],
             ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS', 'default' => '100', 'description' => 'Base delay in milliseconds for exponential backoff with full jitter between HTTP retries. A `Retry-After` header raises the wait to at least the server value (capped at 60 seconds).'],
             ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 'default' => '2000', 'description' => 'Maximum delay cap in milliseconds for HTTP retry backoff.'],
+            ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED', 'default' => 'off', 'description' => 'Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it.'],
+            ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 'default' => '2000', 'description' => 'Safety margin in milliseconds before the job deadline at which `within-lease` retries stop.'],
             ['variable' => 'CAMUNDA_MTLS_CERT_PATH', 'default' => '', 'description' => 'Path to the client certificate for mutual TLS.'],
             ['variable' => 'CAMUNDA_MTLS_KEY_PATH', 'default' => '', 'description' => 'Path to the client private key for mutual TLS.'],
             ['variable' => 'CAMUNDA_MTLS_CA_PATH', 'default' => '', 'description' => 'Path to the CA bundle used to verify the server certificate.'],
@@ -138,6 +142,8 @@ final class ConfigResolver
             httpRetryMaxAttempts: max(1, self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_MAX_ATTEMPTS', 3)),
             httpRetryBaseDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS', 100),
             httpRetryMaxDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 2000),
+            jobCommandRetryUnfencedFailAndError: self::resolveUnfenced($merged),
+            jobCommandRetryLeaseMarginMs: self::intValue($merged, 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 2000),
         );
     }
 
@@ -269,6 +275,25 @@ final class ConfigResolver
                 . 'CAMUNDA_AUTH_STRATEGY=BASIC.'
             );
         }
+    }
+
+    /**
+     * @param array<string, string> $merged
+     */
+    private static function resolveUnfenced(array $merged): UnfencedFailAndError
+    {
+        $raw = self::value($merged, 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED');
+        if ($raw === null) {
+            return UnfencedFailAndError::Off;
+        }
+        $mode = UnfencedFailAndError::tryFrom(strtolower($raw));
+        if ($mode === null) {
+            throw new ConfigurationException(
+                "CAMUNDA_JOB_COMMAND_RETRY_UNFENCED must be one of off, within-lease (got \"$raw\")."
+            );
+        }
+
+        return $mode;
     }
 
     /**

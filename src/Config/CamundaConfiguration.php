@@ -48,6 +48,8 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly int $httpRetryMaxAttempts = 3,
         public readonly int $httpRetryBaseDelayMs = 100,
         public readonly int $httpRetryMaxDelayMs = 2000,
+        public readonly UnfencedFailAndError $jobCommandRetryUnfencedFailAndError = UnfencedFailAndError::Off,
+        public readonly int $jobCommandRetryLeaseMarginMs = 2000,
     ) {
     }
 
@@ -85,6 +87,8 @@ final class CamundaConfiguration implements \JsonSerializable
             'httpRetryMaxAttempts' => $this->httpRetryMaxAttempts,
             'httpRetryBaseDelayMs' => $this->httpRetryBaseDelayMs,
             'httpRetryMaxDelayMs' => $this->httpRetryMaxDelayMs,
+            'jobCommandRetryUnfencedFailAndError' => $this->jobCommandRetryUnfencedFailAndError->value,
+            'jobCommandRetryLeaseMarginMs' => $this->jobCommandRetryLeaseMarginMs,
         ];
     }
 
