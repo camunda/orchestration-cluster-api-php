@@ -341,11 +341,14 @@ final class JobCommandLeaseRetryTest extends TestCase
 
         $other = clone $job;
         $other->setJobKey(\Camunda\Orchestration\Semantic\JobKey::of('6'));
+        $failed = null;
         try {
             $client->jobActions($other)->complete();
-            self::fail('expected the command to fail');
-        } catch (\Throwable) {
+        } catch (\Camunda\Orchestration\Api\ApiException $e) {
+            $failed = $e;
         }
+        self::assertNotNull($failed, 'expected the command to fail with an ApiException');
+        self::assertSame(503, $failed->getCode());
         self::assertNull(JobActionClient::failedCommandFor('6'));
     }
 
@@ -389,7 +392,7 @@ final class JobCommandLeaseRetryTest extends TestCase
                 foreach ([$job, $other] as $target) {
                     try {
                         $action->client()->jobActions($target)->complete();
-                    } catch (\Throwable) {
+                    } catch (\Camunda\Orchestration\Api\ApiException) {
                     }
                 }
 
