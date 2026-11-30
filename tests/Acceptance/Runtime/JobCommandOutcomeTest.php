@@ -114,6 +114,7 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete' => 3, 'fail' => 1, 'error' => 1] as $method => $sent) {
             $this->requests = [];
             $this->warnings = [];
+            $this->debugs = [];
             $this->client([JobFixtures::activation('7'), ...array_fill(0, $sent, JobFixtures::problem(504, 'GATEWAY_TIMEOUT'))])
                 ->createJobWorker($this->options())
                 ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): never {
@@ -131,6 +132,7 @@ final class JobCommandOutcomeTest extends TestCase
 
             self::assertCount(1 + $sent, $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
+            self::assertStringContainsString('skipping automatic failJob', implode("\n", $this->debugs), $method);
         }
     }
 
@@ -139,6 +141,7 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete', 'fail', 'error'] as $method) {
             $this->requests = [];
             $this->warnings = [];
+            $this->debugs = [];
             $this->client([JobFixtures::activation('7'), JobFixtures::problem(404, 'NOT_FOUND')])
                 ->createJobWorker($this->options())
                 ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): null {
@@ -157,6 +160,7 @@ final class JobCommandOutcomeTest extends TestCase
             self::assertCount(2, $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
             self::assertStringContainsString('job not found', implode("\n", $this->warnings), $method);
+            self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs), $method);
         }
     }
 
@@ -165,6 +169,7 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete', 'error'] as $method) {
             $this->requests = [];
             $this->warnings = [];
+            $this->debugs = [];
             $sent = $method === 'complete' ? 3 : 1;
             $this->client([JobFixtures::activation('7'), ...array_fill(0, $sent, JobFixtures::problem(504, 'GATEWAY_TIMEOUT'))])
                 ->createJobWorker($this->options())
@@ -181,6 +186,7 @@ final class JobCommandOutcomeTest extends TestCase
             self::assertSame(['/jobs/activation', ...array_fill(0, $sent, $path)], $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
             self::assertStringContainsString('not auto-completing', implode("\n", $this->warnings));
+            self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs), $method);
         }
     }
 
@@ -333,6 +339,7 @@ final class JobCommandOutcomeTest extends TestCase
         self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
         self::assertCount(1, $this->warnings);
         self::assertStringContainsString('Job 7: handler threw after sending a job command', $this->warnings[0]);
+        self::assertStringContainsString('Job 7: handler threw after sending a terminal command; skipping automatic failJob', implode("\n", $this->debugs));
     }
 
     public function testHandlerThrowingAfterADirectCompletionWithUnknownOutcomeGetsNoFailJob(): void
