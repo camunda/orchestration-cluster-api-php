@@ -16,12 +16,8 @@ use Camunda\Orchestration\Auth\OAuthClientCredentialsProvider;
 use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Exception\ConfigurationException;
-<<<<<<< HEAD
 use Camunda\Orchestration\Http\AuthMiddleware;
-=======
-use Camunda\Orchestration\Http\HttpClientFactory;
 use Camunda\Orchestration\Http\JobCommandTrackingClient;
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
 use Camunda\Orchestration\Http\ProcessGuardedClient;
 use Camunda\Orchestration\Worker\JobActionClient;
 use Camunda\Orchestration\Worker\JobCommandRetryPolicy;

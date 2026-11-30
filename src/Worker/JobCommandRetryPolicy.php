@@ -13,9 +13,8 @@ use Psr\Log\LoggerInterface;
  * When a job command (complete, fail, throw error) whose outcome is unknown is sent again
  * (issue #198).
  *
- * Retries of commands the server certainly did not apply (429, 503, connection refused)
- * happen in the HTTP layer ({@see \Camunda\Orchestration\Http\RetryMiddleware}). This
- * policy covers the unknown outcomes (504, 502, 500, timeout, connection reset after send):
+ * This policy covers the unknown outcomes (504, 502, 500, timeout, connection reset after
+ * send):
  *
  * | Command      | Lease token present | No lease token                          |
  * |--------------|---------------------|-----------------------------------------|
@@ -23,11 +22,15 @@ use Psr\Log\LoggerInterface;
  * | `failJob`    | retry               | only with {@see UnfencedFailAndError::WithinLease}, until `deadline - leaseMarginMs` |
  * | `throwError` | retry               | same as `failJob`                       |
  *
- * Attempt limit and backoff (exponential with full jitter) are the client's HTTP retry
- * settings (`CAMUNDA_SDK_HTTP_RETRY_*`).
+ * Attempt limit and backoff (exponential with full jitter) default to 3 attempts, 100 ms
+ * base delay and a 2000 ms cap.
  */
 final class JobCommandRetryPolicy
 {
+    private const DEFAULT_MAX_ATTEMPTS = 3;
+    private const DEFAULT_BASE_DELAY_MS = 100;
+    private const DEFAULT_MAX_DELAY_MS = 2000;
+
     /** @var \Closure(): int */
     private \Closure $clock;
 
@@ -81,9 +84,9 @@ final class JobCommandRetryPolicy
         return new self(
             unfencedFailAndError: $unfencedFailAndError ?? $config->jobCommandRetryUnfencedFailAndError,
             leaseMarginMs: $leaseMarginMs ?? $config->jobCommandRetryLeaseMarginMs,
-            maxAttempts: max(1, $config->httpRetryMaxAttempts),
-            baseDelayMs: max(0, $config->httpRetryBaseDelayMs),
-            maxDelayMs: max(0, $config->httpRetryMaxDelayMs),
+            maxAttempts: self::DEFAULT_MAX_ATTEMPTS,
+            baseDelayMs: self::DEFAULT_BASE_DELAY_MS,
+            maxDelayMs: self::DEFAULT_MAX_DELAY_MS,
             logger: $logger,
         );
     }

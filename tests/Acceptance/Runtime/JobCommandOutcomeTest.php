@@ -8,10 +8,6 @@ use Camunda\Orchestration\Api\ApiException;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Config\ConfigResolver;
-<<<<<<< HEAD
-=======
-use Camunda\Orchestration\Http\RetryMiddleware;
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Worker\JobActionClient;
 use Camunda\Orchestration\Worker\JobWorkerOptions;
@@ -237,27 +233,10 @@ final class JobCommandOutcomeTest extends TestCase
      * not retried here; it is not an unknown outcome either, so it keeps surfacing.
      */
     #[DataProvider('notAppliedStatuses')]
-<<<<<<< HEAD
     public function testNotAppliedCompletionStillSurfaces(int $status, string $title): void
-=======
-    public function testNotAppliedCompletionIsRetried(int $status, string $title): void
     {
-        $this->client([
+        $worker = $this->client([
             JobFixtures::activation('7'),
-            JobFixtures::problem($status, $title),
-            new Response(204),
-        ])->createJobWorker($this->options())->pollOnce(static fn (): array => []);
-
-        self::assertSame(['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion'], $this->paths());
-        self::assertSame([], $this->warnings);
-    }
-
-    public function testExhaustedNotAppliedCompletionIsLoggedOnceWithNoFailJob(): void
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
-    {
-        $this->client([
-            JobFixtures::activation('7'),
-<<<<<<< HEAD
             JobFixtures::problem($status, $title),
         ])->createJobWorker($this->options());
 
@@ -269,19 +248,6 @@ final class JobCommandOutcomeTest extends TestCase
         }
         self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'no follow-up failJob');
         self::assertSame([], $this->warnings);
-=======
-            JobFixtures::problem(503, 'UNAVAILABLE'),
-            JobFixtures::problem(503, 'UNAVAILABLE'),
-            JobFixtures::problem(503, 'UNAVAILABLE'),
-        ])->createJobWorker($this->options())->pollOnce(static fn (): array => []);
-
-        self::assertSame(
-            ['/jobs/activation', '/jobs/7/completion', '/jobs/7/completion', '/jobs/7/completion'],
-            $this->paths(),
-        );
-        self::assertCount(1, $this->warnings);
-        self::assertStringContainsString('Job 7: completeJob outcome unknown after 3 attempts (HTTP 503)', $this->warnings[0]);
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
     }
 
     public function testNotFoundIsLoggedWithoutStackTraceAndStillSurfaces(): void
@@ -297,60 +263,6 @@ final class JobCommandOutcomeTest extends TestCase
         }
         self::assertSame(['Job 7: job not found (already completed, failed or timed out)'], $this->warnings);
         self::assertCount(2, $this->requests);
-    }
-
-<<<<<<< HEAD
-=======
-    public function testMiddlewareRetriesJobCommandOnlyOnPreSendConnectionFailure(): void
-    {
-        $request = new Request('POST', 'http://localhost/v2/jobs/7/completion', [], '{}');
-        foreach ([7 => 2, 6 => 2, 35 => 2, 28 => 1, 56 => 1] as $errno => $expected) {
-            $calls = 0;
-            $handler = static function (RequestInterface $r) use (&$calls, $errno): \GuzzleHttp\Promise\PromiseInterface {
-                ++$calls;
-
-                return $calls === 1
-                    ? \GuzzleHttp\Promise\Create::rejectionFor(new ConnectException('x', $r, null, ['errno' => $errno]))
-                    : \GuzzleHttp\Promise\Create::promiseFor(new Response(204));
-            };
-            $middleware = new RetryMiddleware(3, 0, 0, static fn (): float => 0.0);
-            try {
-                $middleware($handler)($request, [])->wait();
-            } catch (ConnectException) {
-            }
-            self::assertSame($expected, $calls, "curl errno $errno");
-        }
-    }
-
-    public function testMiddlewareRetriesJobCommandOnResponselessRequestExceptionPreSendFailure(): void
-    {
-        $request = new Request('POST', 'http://localhost/v2/jobs/7/completion', [], '{}');
-        foreach ([5 => 2, 6 => 2, 28 => 1] as $errno => $expected) {
-            $calls = 0;
-            $handler = static function (RequestInterface $r) use (&$calls, $errno): \GuzzleHttp\Promise\PromiseInterface {
-                ++$calls;
-
-                return $calls === 1
-                    ? \GuzzleHttp\Promise\Create::rejectionFor(new RequestException('x', $r, null, null, ['errno' => $errno]))
-                    : \GuzzleHttp\Promise\Create::promiseFor(new Response(204));
-            };
-            $middleware = new RetryMiddleware(3, 0, 0, static fn (): float => 0.0);
-            try {
-                $middleware($handler)($request, [])->wait();
-            } catch (RequestException) {
-            }
-            self::assertSame($expected, $calls, "curl errno $errno");
-        }
-    }
-
-    public function testMiddlewareRecognisesJobCommands(): void
-    {
-        self::assertTrue(RetryMiddleware::isJobCommand(new Request('POST', '/v2/jobs/1/completion')));
-        self::assertTrue(RetryMiddleware::isJobCommand(new Request('POST', '/v2/jobs/1/failure')));
-        self::assertTrue(RetryMiddleware::isJobCommand(new Request('POST', '/v2/jobs/1/error')));
-        self::assertFalse(RetryMiddleware::isJobCommand(new Request('POST', '/v2/jobs/activation')));
-        self::assertFalse(RetryMiddleware::isJobCommand(new Request('PATCH', '/v2/jobs/1')));
-        self::assertFalse(RetryMiddleware::isJobCommand(new Request('POST', '/v2/user-tasks/1/completion')));
     }
 
     public function testHandlerCompletingViaTheClientDirectlyIsNotAutoCompleted(): void
@@ -502,7 +414,6 @@ final class JobCommandOutcomeTest extends TestCase
         );
     }
 
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
     private function options(): JobWorkerOptions
     {
         $record = function (string $message): void {

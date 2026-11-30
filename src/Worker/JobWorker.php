@@ -236,6 +236,26 @@ final class JobWorker
                 return;
             }
 
+            if (!$action->wasHandled() && JobActionClient::failedCommandFor($jobKey) !== null) {
+                // The handler sent a command for this job through another action client and it
+                // failed; auto-completing would replay or replace it.
+                $this->warn(sprintf(
+                    'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
+                    $jobKey,
+                ));
+
+                return;
+            }
+
+            if (!$action->wasHandled()
+                && (JobActionClient::wasHandledFor($jobKey) || JobActionClient::commandSentFor($jobKey))) {
+                // The handler already sent a job command for this job itself, through another
+                // action client (e.g. `client()->jobActions($job)`) or a direct API call (e.g.
+                // `client()->completeJob(...)`); whatever its outcome, a second terminal
+                // command would replay or replace it.
+                return;
+            }
+
             // Auto-completion sits inside the guard so a handler result that cannot be
             // encoded (a local request-construction error) also becomes a job failure.
             if (!$action->wasHandled() && $this->options->autoComplete) {
@@ -262,7 +282,7 @@ final class JobWorker
             // fall through to the handler-failure path.
             $other = JobActionClient::failedCommandFor($jobKey);
             if ($other !== null) {
-                if ($this->absorbJobCommandFailure($other['failure'], $job, null, $other['command'])) {
+                if ($this->absorbJobCommandFailure($other['failure'], $job, null, $other['command'], $other['attempts'])) {
                     return;
                 }
 
@@ -303,63 +323,6 @@ final class JobWorker
 
             return;
         }
-<<<<<<< HEAD
-=======
-
-        if (!$action->wasHandled() && $action->hasInterruptedAction()) {
-            // The handler asked for a terminal action, caught its failure and returned.
-            // That action's outcome may be unknown (e.g. a 504), so auto-completing would
-            // replay or replace it. Leave the job to the lease timeout instead.
-            $failure = $action->interruptedActionFailure();
-            if ($failure instanceof ApiException && !$failure instanceof RetryExhaustedException
-                && $failure->getCode() === 404) {
-                $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', (string) $job->getJobKey()));
-
-                return;
-            }
-            $this->warn(sprintf(
-                'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
-                (string) $job->getJobKey(),
-            ));
-
-            return;
-        }
-
-        if (!$action->wasHandled() && JobActionClient::failedCommandFor($jobKey) !== null) {
-            // The handler sent a command for this job through another action client and it
-            // failed; auto-completing would replay or replace it.
-            $this->warn(sprintf(
-                'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
-                $jobKey,
-            ));
-
-            return;
-        }
-
-        if (!$action->wasHandled() && JobActionClient::wasHandledFor($jobKey)) {
-            // The handler already completed, failed or threw an error for this job through
-            // another action client (e.g. `client()->jobActions($job)`); a second terminal
-            // action would 404 or replace it.
-            return;
-        }
-
-        if (!$action->wasHandled() && JobActionClient::commandSentFor($jobKey)) {
-            // The handler sent a job command for this job itself, e.g. a direct
-            // `client()->completeJob(...)`; whatever its outcome, a second terminal
-            // command would replay or replace it.
-            return;
-        }
-
-        if (!$action->wasHandled() && $this->options->autoComplete) {
-            try {
-                $action->complete(\is_array($result) ? $result : []);
-            } catch (\Throwable $failure) {
-                if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
-                    throw $failure;
-                }
-            }
-        }
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
     }
 
     /**
@@ -370,55 +333,27 @@ final class JobWorker
      * - `404`: the job is gone (already completed, failed or timed out). Logged as a warning
      *   without a stack trace, then still propagated as a failed action (not absorbed).
      * - Unknown outcome (`500`, `502`, `504`, or no response after the request may have been
-<<<<<<< HEAD
-     *   sent): the command may have been applied, so no follow-up `failJob` is sent. Logged
-     *   as a warning; if the command was not applied, the job's lease timeout re-activates it.
-     *
-     * Any other failure (e.g. `429`/`503`, or a connection that failed before send: the
-     * command was not applied)
-     * is not handled here and keeps propagating.
-     */
-    private function absorbJobCommandFailure(\Throwable $failure, ActivatedJobResult $job): bool
-    {
-=======
      *   sent), after any retries the policy allows: logged once as a warning; if the command
      *   was not applied, the job's lease timeout re-activates it.
-     * - Retries exhausted on a not-applied failure (`429`, `503`, refused connection): the
-     *   engine is unreachable, so a `failJob` would fail too. Logged once as a warning.
+     *
+     * Any other failure (e.g. `429`/`503`, or a connection that failed before send: the
+     * command was not applied) is not handled here and keeps propagating.
      */
     private function absorbJobCommandFailure(
         \Throwable $failure,
         ActivatedJobResult $job,
         ?JobActionClient $action = null,
         ?string $command = null,
+        ?int $attempts = null,
     ): bool {
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
         if (!$failure instanceof ApiException) {
             return false;
         }
         $status = $failure->getCode();
         $key = (string) $job->getJobKey();
-<<<<<<< HEAD
-        if ($status === 404) {
-            // Still reported as a failed action: it propagates, as before.
-            $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', $key));
-
-            return false;
-        }
-        if ($status === 0 && self::isPreSendTransportFailure($failure)) {
-            // The connection failed before the request was sent (DNS, refused, TLS
-            // handshake, connect timeout): the command was certainly not applied, so
-            // this is not an unknown outcome and keeps propagating.
-            return false;
-        }
-        if (\in_array($status, [0, 500, 502, 504], true)) {
-=======
         $command = $action?->lastCommand() ?? $command ?? 'job command';
-        $attempts = $failure instanceof RetryExhaustedException
-            ? max($failure->getAttempts(), $action?->lastAttempts() ?? 1)
-            : max(1, $action?->lastAttempts() ?? 1);
-        if ($failure instanceof RetryExhaustedException || JobActionClient::isUnknownOutcome($failure)) {
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
+        $attempts = max(1, $action?->lastAttempts() ?? $attempts ?? 1);
+        if (JobActionClient::isUnknownOutcome($failure)) {
             $this->warn(sprintf(
                 'Job %s: %s outcome unknown after %d attempt%s (%s); the job may have completed, otherwise it will time out and be re-activated',
                 $key,
@@ -436,26 +371,6 @@ final class JobWorker
         }
 
         return false;
-    }
-
-    /**
-     * Whether a no-response failure is known to have happened before the request was sent.
-     *
-     * The generated client wraps Guzzle's ConnectException in an ApiException with code 0 and
-     * no previous exception, so the curl error in the message is the only context left.
-     * curl errors 5/6 (proxy/host not resolved), 7 (connection refused), 35/60 (TLS
-     * handshake / certificate) and a connect-phase timeout (28 "Connection/Resolving timed
-     * out") fail before send. Anything else (e.g. 28 "Operation timed out", 52, 56) stays
-     * an unknown outcome.
-     */
-    private static function isPreSendTransportFailure(ApiException $failure): bool
-    {
-        $message = $failure->getMessage();
-        if (preg_match('/cURL error (5|6|7|35|60)\b/', $message) === 1) {
-            return true;
-        }
-
-        return preg_match('/cURL error 28\b.*\b(Connection|Resolving) timed out/i', $message) === 1;
     }
 
     private function warn(string $message): void

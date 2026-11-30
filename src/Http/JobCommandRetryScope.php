@@ -8,11 +8,9 @@ namespace Camunda\Orchestration\Http;
  * The shared retry state of one job command (complete, fail, throw error) while
  * {@see \Camunda\Orchestration\Worker\JobActionClient} sends it (issue #198).
  *
- * A job command is retried at two layers: {@see RetryMiddleware} resends it when the
- * server certainly did not apply it (429, 503, refused connection), and the action client
- * resends it after an unknown outcome (504, 502, 500, timeout). While a scope is active the
- * middleware takes its attempt budget and lease cutoff from here, so both layers together
- * send at most `maxAttempts` requests and never resend an unfenced command past the cutoff.
+ * The action client resends a job command after an unknown outcome (504, 502, 500,
+ * timeout). The scope holds the attempt budget and lease cutoff, so it sends at most
+ * `maxAttempts` requests and never resends an unfenced command past the cutoff.
  *
  * PHP runs one request at a time per process and the action client is synchronous, so a
  * single active scope per process is enough.
@@ -23,7 +21,7 @@ final class JobCommandRetryScope
 {
     private static ?self $active = null;
 
-    /** Physical requests sent so far, by either layer. */
+    /** Physical requests sent so far. */
     private int $sent = 0;
 
     /** Whether an earlier request of this command had an unknown outcome. */

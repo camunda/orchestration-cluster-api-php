@@ -45,14 +45,8 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly int $workerTimeoutMs = 60000,
         public readonly int $workerRequestTimeoutMs = 10000,
         public readonly ?string $workerName = null,
-<<<<<<< HEAD
-=======
-        public readonly int $httpRetryMaxAttempts = 3,
-        public readonly int $httpRetryBaseDelayMs = 100,
-        public readonly int $httpRetryMaxDelayMs = 2000,
         public readonly UnfencedFailAndError $jobCommandRetryUnfencedFailAndError = UnfencedFailAndError::Off,
         public readonly int $jobCommandRetryLeaseMarginMs = 2000,
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
     ) {
     }
 
@@ -87,14 +81,8 @@ final class CamundaConfiguration implements \JsonSerializable
             'workerTimeoutMs' => $this->workerTimeoutMs,
             'workerRequestTimeoutMs' => $this->workerRequestTimeoutMs,
             'workerName' => $this->workerName,
-<<<<<<< HEAD
-=======
-            'httpRetryMaxAttempts' => $this->httpRetryMaxAttempts,
-            'httpRetryBaseDelayMs' => $this->httpRetryBaseDelayMs,
-            'httpRetryMaxDelayMs' => $this->httpRetryMaxDelayMs,
             'jobCommandRetryUnfencedFailAndError' => $this->jobCommandRetryUnfencedFailAndError->value,
             'jobCommandRetryLeaseMarginMs' => $this->jobCommandRetryLeaseMarginMs,
->>>>>>> fabc482 (feat(worker): fence job commands with the lease token; retry by lease (#199))
         ];
     }
 

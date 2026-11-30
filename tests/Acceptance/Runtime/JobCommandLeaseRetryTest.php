@@ -10,7 +10,6 @@ use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Config\UnfencedFailAndError;
 use Camunda\Orchestration\Exception\ConfigurationException;
-use Camunda\Orchestration\Http\RetryMiddleware;
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Worker\JobActionClient;
 use Camunda\Orchestration\Worker\JobCommandRetryPolicy;
@@ -170,43 +169,6 @@ final class JobCommandLeaseRetryTest extends TestCase
         self::assertStringContainsString('failJob outcome unknown after 3 attempts', $this->warnings()[0]);
     }
 
-    public function testBothRetryLayersShareOneAttemptBudget(): void
-    {
-        // Not applied, not applied, unknown: repeated, it would be 9 requests if each outer
-        // attempt got a fresh HTTP-layer budget.
-        $queue = [$this->activation('7', 'tok-1')];
-        for ($i = 0; $i < 3; ++$i) {
-            array_push($queue, JobFixtures::problem(503), JobFixtures::problem(503), JobFixtures::problem(504));
-        }
-        $client = $this->client($queue);
-        (new JobWorker($client, $this->options()))->pollOnce(static fn (): array => []);
-
-        self::assertSame(1 + 3, 10 - $this->remaining(), 'activation plus 3 completion requests in total');
-        self::assertCount(1, $this->warnings());
-        self::assertStringContainsString('completeJob outcome unknown after 3 attempts', $this->warnings()[0]);
-    }
-
-    public function testNotFoundAfterAnHttpLayerRetryCountsAsDone(): void
-    {
-        foreach ([404 => null, 409 => 'tok-1'] as $status => $token) {
-            $this->reset();
-            $client = $this->client([$this->activation('7', $token), JobFixtures::problem(503), JobFixtures::problem($status)]);
-            $handled = null;
-            (new JobWorker($client, $this->options()))->pollOnce(
-                static function (ActivatedJobResult $job, JobActionClient $action) use (&$handled): null {
-                    $action->complete();
-                    $handled = $action->wasHandled();
-
-                    return null;
-                },
-            );
-
-            self::assertTrue($handled, (string) $status);
-            self::assertSame(0, $this->remaining(), (string) $status);
-            self::assertSame([], $this->warnings(), (string) $status);
-        }
-    }
-
     public function testFirstRequestNotFoundStillPropagates(): void
     {
         $client = $this->client([$this->activation('7', null), JobFixtures::problem(404)]);
@@ -220,64 +182,9 @@ final class JobCommandLeaseRetryTest extends TestCase
         );
     }
 
-    public function testHttpLayerResendAfterUnknownOutcomeStopsAtTheLeaseCutoff(): void
-    {
-        // Deadline NOW + 3000, margin 2000: cutoff NOW + 1000. The 504 is retried at once;
-        // that retry gets 503 with Retry-After: 60, and after waiting the cutoff has passed.
-        $now = self::NOW;
-        $policy = new JobCommandRetryPolicy(
-            unfencedFailAndError: UnfencedFailAndError::WithinLease,
-            leaseMarginMs: 2000,
-            maxAttempts: 10,
-            baseDelayMs: 0,
-            maxDelayMs: 0,
-            logger: $this->logger(),
-            clock: static function () use (&$now): int {
-                return $now;
-            },
-            sleep: static function (int $ms) use (&$now): void {
-                $now += $ms;
-            },
-        );
-        $queue = [
-            $this->activation('7', null, self::NOW + 3000),
-            JobFixtures::problem(504),
-            JobFixtures::problem(503)->withHeader('Retry-After', '60'),
-            new Response(204),
-        ];
-        $client = $this->client($queue);
-        (new JobWorker($client, $this->options(), $policy))->pollOnce(static function (): never {
-            throw new \RuntimeException('handler failed');
-        });
-
-        self::assertSame(1, $this->remaining(), 'no failJob is sent after the cutoff');
-        self::assertCount(1, $this->warnings());
-    }
-
-    public function testNotAppliedResendBeforeAnyUnknownOutcomeIgnoresTheCutoff(): void
-    {
-        $now = self::NOW + 5000;
-        $policy = new JobCommandRetryPolicy(
-            unfencedFailAndError: UnfencedFailAndError::WithinLease,
-            leaseMarginMs: 2000,
-            maxAttempts: 3,
-            baseDelayMs: 0,
-            maxDelayMs: 0,
-            clock: static fn (): int => $now,
-            sleep: static function (int $ms): void {
-            },
-        );
-        $client = $this->client([$this->activation('7', null), JobFixtures::problem(503), new Response(204)]);
-        (new JobWorker($client, $this->options(), $policy))->pollOnce(static function (): never {
-            throw new \RuntimeException('handler failed');
-        });
-
-        self::assertSame(0, $this->remaining());
-    }
-
     public function testExhaustedCommandForTheCurrentJobThroughAnotherActionClientIsNotFailed(): void
     {
-        $client = $this->client([$this->activation('7', 'tok-1'), ...array_fill(0, 3, JobFixtures::problem(503))]);
+        $client = $this->client([$this->activation('7', 'tok-1'), ...array_fill(0, 3, JobFixtures::problem(504))]);
         (new JobWorker($client, $this->options()))->pollOnce(
             static function (ActivatedJobResult $job, JobActionClient $action): never {
                 $action->client()->jobActions($job)->complete();
@@ -297,7 +204,7 @@ final class JobCommandLeaseRetryTest extends TestCase
 
     public function testFailedCommandForAnotherJobStillFailsTheCurrentJob(): void
     {
-        $client = $this->client([$this->activation('7', null), ...array_fill(0, 3, JobFixtures::problem(503)), new Response(204)]);
+        $client = $this->client([$this->activation('7', null), ...array_fill(0, 3, JobFixtures::problem(504)), new Response(204)]);
         (new JobWorker($client, $this->options()))->pollOnce(
             static function (ActivatedJobResult $job, JobActionClient $action): never {
                 $other = clone $job;
@@ -316,7 +223,7 @@ final class JobCommandLeaseRetryTest extends TestCase
 
     public function testJobCommandOutcomesAreClearedAfterDispatch(): void
     {
-        $client = $this->client([$this->activation('7', null), ...array_fill(0, 3, JobFixtures::problem(503)), new Response(204)]);
+        $client = $this->client([$this->activation('7', null), ...array_fill(0, 3, JobFixtures::problem(504)), new Response(204)]);
         (new JobWorker($client, $this->options()))->pollOnce(
             static function (ActivatedJobResult $job, JobActionClient $action): never {
                 $other = clone $job;
@@ -352,10 +259,10 @@ final class JobCommandLeaseRetryTest extends TestCase
         self::assertNull(JobActionClient::failedCommandFor('6'));
     }
 
-    public function testCustomClientWithoutRetryMiddlewareStillExhaustsTheBudget(): void
+    public function testCustomClientStillExhaustsTheBudget(): void
     {
         $queue = [$this->activation('7', 'tok-1'), ...array_fill(0, 3, JobFixtures::problem(504)), new Response(204)];
-        $client = $this->client($queue, retryMiddleware: false);
+        $client = $this->client($queue);
         (new JobWorker($client, $this->options()))->pollOnce(static fn (): array => []);
 
         self::assertSame(
@@ -365,11 +272,10 @@ final class JobCommandLeaseRetryTest extends TestCase
         self::assertSame(1, $this->remaining());
     }
 
-    public function testCustomClientWithoutRetryMiddlewareTreats404OnRetryAsDone(): void
+    public function testCustomClientTreats404OnRetryAsDone(): void
     {
         $client = $this->client(
             [$this->activation('7', null), JobFixtures::problem(504), JobFixtures::problem(404)],
-            retryMiddleware: false,
         );
         (new JobWorker($client, $this->options()))->pollOnce(static fn (): array => []);
 
@@ -381,8 +287,8 @@ final class JobCommandLeaseRetryTest extends TestCase
     {
         $client = $this->client([
             $this->activation('7', 'tok-1'),
-            ...array_fill(0, 3, JobFixtures::problem(503)),
-            ...array_fill(0, 3, JobFixtures::problem(503)),
+            ...array_fill(0, 3, JobFixtures::problem(504)),
+            ...array_fill(0, 3, JobFixtures::problem(504)),
             new Response(204),
         ]);
         (new JobWorker($client, $this->options()))->pollOnce(
@@ -608,13 +514,10 @@ final class JobCommandLeaseRetryTest extends TestCase
     }
 
     /** @param list<Response> $queue */
-    private function client(array $queue, bool $retryMiddleware = true): CamundaClient
+    private function client(array $queue): CamundaClient
     {
         $this->mock = new MockHandler($queue);
         $stack = HandlerStack::create($this->mock);
-        if ($retryMiddleware) {
-            $stack->push(new RetryMiddleware(3, 0, 0, static fn (): float => 0.0));
-        }
         $stack->push(function (callable $handler): callable {
             return function (RequestInterface $request, array $options) use ($handler) {
                 $this->requests[] = $request;
@@ -625,7 +528,7 @@ final class JobCommandLeaseRetryTest extends TestCase
 
         return CamundaClient::fromConfiguration(
             ConfigResolver::resolve(
-                overrides: ['CAMUNDA_AUTH_STRATEGY' => 'NONE', 'CAMUNDA_SDK_HTTP_RETRY_BASE_DELAY_MS' => '0'],
+                overrides: ['CAMUNDA_AUTH_STRATEGY' => 'NONE'],
                 environment: [],
             ),
             new GuzzleClient(['handler' => $stack, 'http_errors' => false]),
