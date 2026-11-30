@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LogLevel;
 
 /**
  * Issue #193 (stable/10 backport): the worker sends no follow-up `failJob` when a job
@@ -33,6 +34,9 @@ final class JobCommandOutcomeTest extends TestCase
 
     /** @var list<string> */
     private array $warnings = [];
+
+    /** @var list<string> */
+    private array $debugs = [];
 
     /** @return iterable<string, array{int}> */
     public static function unknownOutcomeStatuses(): iterable
@@ -107,6 +111,7 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete' => 3, 'fail' => 1, 'error' => 1] as $method => $sent) {
             $this->requests = [];
             $this->warnings = [];
+            $this->debugs = [];
             $this->client([JobFixtures::activation('7'), ...array_fill(0, $sent, JobFixtures::problem(504, 'GATEWAY_TIMEOUT'))])
                 ->createJobWorker($this->options())
                 ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): never {
@@ -124,6 +129,7 @@ final class JobCommandOutcomeTest extends TestCase
 
             self::assertCount(1 + $sent, $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
+            self::assertStringContainsString('skipping automatic failJob', implode("\n", $this->debugs), $method);
         }
     }
 
@@ -132,6 +138,7 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete', 'fail', 'error'] as $method) {
             $this->requests = [];
             $this->warnings = [];
+            $this->debugs = [];
             $this->client([JobFixtures::activation('7'), JobFixtures::problem(404, 'NOT_FOUND')])
                 ->createJobWorker($this->options())
                 ->pollOnce(static function (ActivatedJobResult $job, JobActionClient $action) use ($method): null {
@@ -150,6 +157,7 @@ final class JobCommandOutcomeTest extends TestCase
             self::assertCount(2, $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
             self::assertStringContainsString('job not found', implode("\n", $this->warnings), $method);
+            self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs), $method);
         }
     }
 
@@ -158,6 +166,7 @@ final class JobCommandOutcomeTest extends TestCase
         foreach (['complete', 'error'] as $method) {
             $this->requests = [];
             $this->warnings = [];
+            $this->debugs = [];
             $sent = $method === 'complete' ? 3 : 1;
             $this->client([JobFixtures::activation('7'), ...array_fill(0, $sent, JobFixtures::problem(504, 'GATEWAY_TIMEOUT'))])
                 ->createJobWorker($this->options())
@@ -174,6 +183,7 @@ final class JobCommandOutcomeTest extends TestCase
             self::assertSame(['/jobs/activation', ...array_fill(0, $sent, $path)], $this->paths(), $method);
             self::assertCount(1, $this->warnings, $method);
             self::assertStringContainsString('not auto-completing', implode("\n", $this->warnings));
+            self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs), $method);
         }
     }
 
@@ -298,6 +308,7 @@ final class JobCommandOutcomeTest extends TestCase
         self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
         self::assertCount(1, $this->warnings);
         self::assertStringContainsString('Job 7: handler threw after sending a job command', $this->warnings[0]);
+        self::assertStringContainsString('Job 7: handler threw after sending a terminal command; skipping automatic failJob', implode("\n", $this->debugs));
     }
 
     public function testHandlerThrowingAfterADirectCompletionWithUnknownOutcomeGetsNoFailJob(): void
@@ -414,20 +425,85 @@ final class JobCommandOutcomeTest extends TestCase
         );
     }
 
+    public function testHandlerFailingThenReturningSendsOnlyTheFail(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): array {
+                    $action->fail(retries: 0, errorMessage: 'nope');
+
+                    return ['ignored' => true];
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths(), 'exactly one terminal command');
+        self::assertSame([], $this->warnings);
+        self::assertStringContainsString('Job 7: handler already sent a terminal command; skipping automatic complete', implode("\n", $this->debugs));
+    }
+
+    public function testHandlerThrowingErrorThenReturningSendsOnlyTheError(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): array {
+                    $action->error('BUSINESS', 'bpmn error');
+
+                    return ['ignored' => true];
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/error'], $this->paths(), 'exactly one terminal command');
+        self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs));
+    }
+
+    public function testHandlerCompletingThenReturningSendsExactlyOneComplete(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): array {
+                    $action->complete(['done' => true]);
+
+                    return ['ignored' => true];
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
+        self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs));
+    }
+
+    public function testHandlerFailingThenThrowingGetsNoFailJobAfterTheFail(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): void {
+                    $action->fail(retries: 2, errorMessage: 'nope');
+
+                    throw new \RuntimeException('after failing');
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths(), 'exactly one terminal command');
+        self::assertStringContainsString('Job 7: handler threw after sending a terminal command; skipping automatic failJob', implode("\n", $this->debugs));
+    }
+
     private function options(): JobWorkerOptions
     {
-        $record = function (string $message): void {
-            $this->warnings[] = $message;
+        $record = function (string $message, bool $debug): void {
+            if ($debug) {
+                $this->debugs[] = $message;
+            } else {
+                $this->warnings[] = $message;
+            }
         };
         $logger = new class ($record) extends AbstractLogger {
-            /** @param \Closure(string): void $record */
+            /** @param \Closure(string, bool): void $record */
             public function __construct(private readonly \Closure $record)
             {
             }
 
             public function log($level, string|\Stringable $message, array $context = []): void
             {
-                ($this->record)((string) $message);
+                ($this->record)((string) $message, $level === LogLevel::DEBUG);
             }
         };
 
