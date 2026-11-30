@@ -1,3 +1,10 @@
+# [10.3.0](https://github.com/camunda/orchestration-cluster-api-php/compare/v10.2.1...v10.3.0) (2026-11-30)
+
+
+### Features
+
+* **worker:** fence job commands with the lease token; retry by lease (backport [#199](https://github.com/camunda/orchestration-cluster-api-php/issues/199) to stable/10) ([#203](https://github.com/camunda/orchestration-cluster-api-php/issues/203)) ([4b9703f](https://github.com/camunda/orchestration-cluster-api-php/commit/4b9703f766b1ad5e744f3ba27bc14df688e0d385)), closes [#118](https://github.com/camunda/orchestration-cluster-api-php/issues/118) [#198](https://github.com/camunda/orchestration-cluster-api-php/issues/198)
+
 ## [10.2.1](https://github.com/camunda/orchestration-cluster-api-php/compare/v10.2.0...v10.2.1) (2026-11-28)
 
 
