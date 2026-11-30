@@ -224,6 +224,8 @@ final class JobWorker
                 && $this->absorbJobCommandFailure($action->interruptedActionFailure() ?? $throwable, $job, $action)) {
                 // Classify the command's own failure, not what the handler rethrew: a
                 // handler that wraps a caught 504 must not abort the batch.
+                $this->debug(sprintf('Job %s: handler threw after sending a terminal command; skipping automatic failJob', $jobKey));
+
                 return;
             }
             if ($action->hasInterruptedAction()) {
@@ -240,6 +242,8 @@ final class JobWorker
             $other = JobActionClient::failedCommandFor($jobKey);
             if ($other !== null) {
                 if ($this->absorbJobCommandFailure($other['failure'], $job, null, $other['command'])) {
+                    $this->debug(sprintf('Job %s: handler threw after sending a terminal command; skipping automatic failJob', $jobKey));
+
                     return;
                 }
 
@@ -262,19 +266,25 @@ final class JobWorker
                     $jobKey,
                     self::failureMessage($throwable),
                 ));
+                $this->debug(sprintf('Job %s: handler threw after sending a terminal command; skipping automatic failJob', $jobKey));
 
                 return;
             }
-            if (!$action->wasHandled() && !JobActionClient::wasHandledFor($jobKey)) {
-                try {
-                    $action->fail(
-                        retries: max(0, $job->getRetries() - 1),
-                        errorMessage: self::failureMessage($throwable),
-                    );
-                } catch (\Throwable $failure) {
-                    if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
-                        throw $failure;
-                    }
+            if ($action->wasHandled() || JobActionClient::wasHandledFor($jobKey)) {
+                // Issue #204: the handler already sent a terminal command for this job
+                // (complete, fail or throw error); a failJob would replay or replace it.
+                $this->debug(sprintf('Job %s: handler threw after sending a terminal command; skipping automatic failJob', $jobKey));
+
+                return;
+            }
+            try {
+                $action->fail(
+                    retries: max(0, $job->getRetries() - 1),
+                    errorMessage: self::failureMessage($throwable),
+                );
+            } catch (\Throwable $failure) {
+                if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
+                    throw $failure;
                 }
             }
 
@@ -289,6 +299,7 @@ final class JobWorker
             if ($failure instanceof ApiException && !$failure instanceof RetryExhaustedException
                 && $failure->getCode() === 404) {
                 $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', (string) $job->getJobKey()));
+                $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
 
                 return;
             }
@@ -296,6 +307,7 @@ final class JobWorker
                 'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
                 (string) $job->getJobKey(),
             ));
+            $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
 
             return;
         }
@@ -307,6 +319,7 @@ final class JobWorker
                 'Job %s: handler returned after its job command failed; not auto-completing (the job may have completed, otherwise it will time out and be re-activated)',
                 $jobKey,
             ));
+            $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
 
             return;
         }
@@ -315,6 +328,8 @@ final class JobWorker
             // The handler already completed, failed or threw an error for this job through
             // another action client (e.g. `client()->jobActions($job)`); a second terminal
             // action would 404 or replace it.
+            $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
+
             return;
         }
 
@@ -322,10 +337,19 @@ final class JobWorker
             // The handler sent a job command for this job itself, e.g. a direct
             // `client()->completeJob(...)`; whatever its outcome, a second terminal
             // command would replay or replace it.
+            $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
+
             return;
         }
 
-        if (!$action->wasHandled() && $this->options->autoComplete) {
+        if ($action->wasHandled()) {
+            // Issue #204: the handler completed, failed or threw an error itself.
+            $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
+
+            return;
+        }
+
+        if ($this->options->autoComplete) {
             try {
                 $action->complete(\is_array($result) ? $result : []);
             } catch (\Throwable $failure) {
@@ -382,6 +406,11 @@ final class JobWorker
         }
 
         return false;
+    }
+
+    private function debug(string $message): void
+    {
+        $this->options->logger?->debug($message);
     }
 
     private function warn(string $message): void
