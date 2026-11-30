@@ -1,3 +1,10 @@
+# [11.0.0-alpha.10](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.9...v11.0.0-alpha.10) (2026-11-30)
+
+
+### Features
+
+* **worker:** skip automatic complete/failJob after a handler's terminal command ([#205](https://github.com/camunda/orchestration-cluster-api-php/issues/205)) ([f98ef5f](https://github.com/camunda/orchestration-cluster-api-php/commit/f98ef5f01312e34b57b65ca7b8c2245035bb7e0d)), closes [#204](https://github.com/camunda/orchestration-cluster-api-php/issues/204) [#204](https://github.com/camunda/orchestration-cluster-api-php/issues/204)
+
 # [11.0.0-alpha.9](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.8...v11.0.0-alpha.9) (2026-11-29)
 
 
