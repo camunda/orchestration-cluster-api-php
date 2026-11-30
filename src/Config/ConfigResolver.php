@@ -54,6 +54,16 @@ final class ConfigResolver
     ];
 
     /**
+     * Every environment key the SDK understands: {@see self::CONFIG_KEYS} plus the keys
+     * added later in this major (kept apart so `CONFIG_KEYS` stays unchanged).
+     */
+    public const ALL_CONFIG_KEYS = [
+        ...self::CONFIG_KEYS,
+        'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED',
+        'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS',
+    ];
+
+    /**
      * Structured metadata for every supported environment variable, used to
      * generate the configuration reference table in the README. The default
      * values here are the effective SDK defaults applied by {@see resolve()}.
@@ -81,6 +91,8 @@ final class ConfigResolver
             ['variable' => 'CAMUNDA_WORKER_TIMEOUT', 'default' => '60000', 'description' => 'Default job activation timeout, in milliseconds.'],
             ['variable' => 'CAMUNDA_WORKER_REQUEST_TIMEOUT', 'default' => '10000', 'description' => 'Default long-poll request timeout, in milliseconds.'],
             ['variable' => 'CAMUNDA_WORKER_NAME', 'default' => '', 'description' => 'Default worker name reported when activating jobs.'],
+            ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED', 'default' => 'off', 'description' => 'Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it.'],
+            ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 'default' => '2000', 'description' => 'Safety margin in milliseconds before the job deadline at which `within-lease` retries stop.'],
             ['variable' => 'CAMUNDA_MTLS_CERT_PATH', 'default' => '', 'description' => 'Path to the client certificate for mutual TLS.'],
             ['variable' => 'CAMUNDA_MTLS_KEY_PATH', 'default' => '', 'description' => 'Path to the client private key for mutual TLS.'],
             ['variable' => 'CAMUNDA_MTLS_CA_PATH', 'default' => '', 'description' => 'Path to the CA bundle used to verify the server certificate.'],
@@ -129,6 +141,8 @@ final class ConfigResolver
             workerTimeoutMs: self::intValue($merged, 'CAMUNDA_WORKER_TIMEOUT', 60000),
             workerRequestTimeoutMs: self::intValue($merged, 'CAMUNDA_WORKER_REQUEST_TIMEOUT', 10000),
             workerName: self::value($merged, 'CAMUNDA_WORKER_NAME'),
+            jobCommandRetryUnfencedFailAndError: self::resolveUnfenced($merged),
+            jobCommandRetryLeaseMarginMs: self::resolveLeaseMargin($merged),
         );
     }
 
@@ -136,7 +150,7 @@ final class ConfigResolver
     private static function readEnv(): array
     {
         $out = [];
-        foreach (self::CONFIG_KEYS as $key) {
+        foreach (self::ALL_CONFIG_KEYS as $key) {
             $val = getenv($key);
             if ($val !== false) {
                 $out[$key] = $val;
@@ -260,6 +274,43 @@ final class ConfigResolver
                 . 'CAMUNDA_AUTH_STRATEGY=BASIC.'
             );
         }
+    }
+
+    /**
+     * @param array<string, string> $merged
+     */
+    private static function resolveUnfenced(array $merged): UnfencedFailAndError
+    {
+        $raw = self::value($merged, 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED');
+        if ($raw === null) {
+            return UnfencedFailAndError::Off;
+        }
+        $mode = UnfencedFailAndError::tryFrom(strtolower($raw));
+        if ($mode === null) {
+            throw new ConfigurationException(
+                "CAMUNDA_JOB_COMMAND_RETRY_UNFENCED must be one of off, within-lease (got \"$raw\")."
+            );
+        }
+
+        return $mode;
+    }
+
+    /**
+     * @param array<string, string> $merged
+     */
+    private static function resolveLeaseMargin(array $merged): int
+    {
+        $raw = self::value($merged, 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS');
+        if ($raw === null) {
+            return 2000;
+        }
+        if (preg_match('/^\d+$/', $raw) !== 1 || strlen($raw) > 12) {
+            throw new ConfigurationException(
+                "CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS must be a non-negative integer (got \"$raw\")."
+            );
+        }
+
+        return (int) $raw;
     }
 
     /**

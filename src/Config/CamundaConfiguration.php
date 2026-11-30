@@ -45,6 +45,8 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly int $workerTimeoutMs = 60000,
         public readonly int $workerRequestTimeoutMs = 10000,
         public readonly ?string $workerName = null,
+        public readonly UnfencedFailAndError $jobCommandRetryUnfencedFailAndError = UnfencedFailAndError::Off,
+        public readonly int $jobCommandRetryLeaseMarginMs = 2000,
     ) {
     }
 
@@ -79,6 +81,8 @@ final class CamundaConfiguration implements \JsonSerializable
             'workerTimeoutMs' => $this->workerTimeoutMs,
             'workerRequestTimeoutMs' => $this->workerRequestTimeoutMs,
             'workerName' => $this->workerName,
+            'jobCommandRetryUnfencedFailAndError' => $this->jobCommandRetryUnfencedFailAndError->value,
+            'jobCommandRetryLeaseMarginMs' => $this->jobCommandRetryLeaseMarginMs,
         ];
     }
 

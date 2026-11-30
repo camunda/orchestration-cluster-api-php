@@ -17,10 +17,10 @@ final class ConfigResolverTest extends TestCase
         );
 
         sort($documented);
-        $expected = ConfigResolver::CONFIG_KEYS;
+        $expected = ConfigResolver::ALL_CONFIG_KEYS;
         sort($expected);
 
-        self::assertSame($expected, $documented, 'configReference() must document exactly the CONFIG_KEYS variables.');
+        self::assertSame($expected, $documented, 'configReference() must document exactly the ALL_CONFIG_KEYS variables.');
     }
 
     public function testNormalizesRestAddressWithV2Suffix(): void

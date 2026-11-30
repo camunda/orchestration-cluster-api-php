@@ -12,6 +12,7 @@ use Camunda\Orchestration\Api\Model\JobErrorRequest;
 use Camunda\Orchestration\Api\Model\JobFailRequest;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Exception\AuthenticationException;
+use Camunda\Orchestration\Http\JobCommandRetryScope;
 
 /**
  * The action surface handed to a job handler: complete, fail, or raise a BPMN error
@@ -19,6 +20,12 @@ use Camunda\Orchestration\Exception\AuthenticationException;
  *
  * Exactly one terminal action should be taken per job. Once an action is taken the
  * worker will not auto-complete.
+ *
+ * When the job was activated with a lease, every command carries its `jobLeaseToken`.
+ * A command whose outcome is unknown (504, 502, 500, timeout, connection reset after
+ * send) is sent again as {@see JobCommandRetryPolicy} allows (issue #198). On such a
+ * retry, `404` (the first attempt landed, or the job is gone) and, for a leased command,
+ * `409` (the job was re-activated) count as done.
  */
 final class JobActionClient
 {
@@ -30,11 +37,62 @@ final class JobActionClient
     /** The exception the interrupted terminal-action request threw, if any. */
     private ?\Throwable $actionFailure = null;
 
+    /** @var 'completeJob'|'failJob'|'throwError'|null */
+    private ?string $lastCommand = null;
+
+    private int $lastAttempts = 0;
+
+    /**
+     * The job commands that failed in this process since the last reset, by job key and
+     * by any action client: lets the worker recognise a failure of a command the handler
+     * sent for the same job through another action client (e.g.
+     * `client()->jobActions($job)`), even when a command for another job failed later.
+     *
+     * @var array<string, array{jobKey: string, command: string, failure: \Throwable, attempts: int}>
+     */
+    private static array $failedCommands = [];
+
+    /**
+     * Job keys whose terminal action succeeded since the last reset, by any action client.
+     *
+     * @var array<string, true>
+     */
+    private static array $handledJobs = [];
+
+    /**
+     * Job keys for which a job command was sent since the last reset, by any action client
+     * or by a direct API call, whatever its outcome.
+     *
+     * @var array<string, true>
+     */
+    private static array $sentJobs = [];
+
+    /** Number of worker dispatches in progress; outcomes are only recorded inside one. */
+    private static int $dispatchDepth = 0;
+
+    /**
+     * The records of the enclosing dispatches, saved when a nested dispatch starts and
+     * restored when it ends, so each dispatch (activation) sees only its own records.
+     *
+     * @var list<array{0: array<string, array{jobKey: string, command: string, failure: \Throwable, attempts: int}>, 1: array<string, true>, 2: array<string, true>}>
+     */
+    private static array $outerRecords = [];
+
+    private readonly JobCommandRetryPolicy $retryPolicy;
+
+    /**
+     * @param JobCommandRetryPolicy|null $retryPolicy Retry of unknown outcomes; defaults to
+     *        the client's configuration, or the built-in defaults without a client.
+     */
     public function __construct(
         private readonly JobApi $jobApi,
         private readonly ActivatedJobResult $job,
         private readonly ?CamundaClient $client = null,
+        ?JobCommandRetryPolicy $retryPolicy = null,
     ) {
+        $this->retryPolicy = $retryPolicy ?? ($client !== null
+            ? JobCommandRetryPolicy::fromConfiguration($client->configuration())
+            : new JobCommandRetryPolicy());
     }
 
     /**
@@ -66,7 +124,10 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->send(static fn (JobApi $api, string $key) => $api->completeJob($key, $request));
+        if ($this->job->getJobLeaseToken() !== null) {
+            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        }
+        $this->send('completeJob', fn () => $this->jobApi->completeJob($this->jobKey(), $request));
     }
 
     /**
@@ -87,7 +148,10 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->send(static fn (JobApi $api, string $key) => $api->failJob($key, $request));
+        if ($this->job->getJobLeaseToken() !== null) {
+            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        }
+        $this->send('failJob', fn () => $this->jobApi->failJob($this->jobKey(), $request));
     }
 
     /**
@@ -105,7 +169,10 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        $this->send(static fn (JobApi $api, string $key) => $api->throwJobError($key, $request));
+        if ($this->job->getJobLeaseToken() !== null) {
+            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        }
+        $this->send('throwError', fn () => $this->jobApi->throwJobError($this->jobKey(), $request));
     }
 
     public function wasHandled(): bool
@@ -140,6 +207,122 @@ final class JobActionClient
     }
 
     /**
+     * The command of the last terminal action (`completeJob`, `failJob`, `throwError`).
+     *
+     * @internal
+     */
+    public function lastCommand(): ?string
+    {
+        return $this->lastCommand;
+    }
+
+    /**
+     * How many requests the last terminal action sent, including retries.
+     *
+     * @internal
+     */
+    public function lastAttempts(): int
+    {
+        return $this->lastAttempts;
+    }
+
+    /**
+     * Forget the recorded job command outcomes; the worker calls this before each handler.
+     *
+     * @internal
+     */
+    public static function resetFailedCommand(): void
+    {
+        self::$failedCommands = [];
+        self::$handledJobs = [];
+        self::$sentJobs = [];
+    }
+
+    /**
+     * Start recording job command outcomes for a worker dispatch, from a clean record.
+     * A nested dispatch (a handler polling another worker) saves the outer dispatch's
+     * records and gets its own, so a reactivation of the same job key starts fresh;
+     * `endDispatch()` restores the outer records.
+     *
+     * @internal
+     */
+    public static function beginDispatch(): void
+    {
+        if (self::$dispatchDepth > 0) {
+            self::$outerRecords[] = [self::$failedCommands, self::$handledJobs, self::$sentJobs];
+        }
+        self::resetFailedCommand();
+        ++self::$dispatchDepth;
+    }
+
+    /**
+     * Stop recording job command outcomes for a dispatch: restores the enclosing
+     * dispatch's records, or clears them when no dispatch remains, so standalone
+     * `jobActions()` use outside a worker never accumulates process-wide state.
+     *
+     * @internal
+     */
+    public static function endDispatch(): void
+    {
+        self::$dispatchDepth = max(0, self::$dispatchDepth - 1);
+        $outer = self::$dispatchDepth > 0 ? array_pop(self::$outerRecords) : null;
+        if ($outer === null) {
+            self::$outerRecords = [];
+            self::resetFailedCommand();
+
+            return;
+        }
+        [self::$failedCommands, self::$handledJobs, self::$sentJobs] = $outer;
+    }
+
+    /**
+     * Record that a job command for `$jobKey` is about to be sent (only inside a dispatch).
+     *
+     * @internal
+     */
+    public static function recordCommandSent(string $jobKey): void
+    {
+        if (self::$dispatchDepth > 0) {
+            self::$sentJobs[$jobKey] = true;
+        }
+    }
+
+    /**
+     * Whether a job command for `$jobKey` was sent since the last reset, by any action
+     * client or a direct API call, whatever its outcome (applied, failed or unknown).
+     *
+     * @internal
+     */
+    public static function commandSentFor(string $jobKey): bool
+    {
+        return isset(self::$sentJobs[$jobKey]);
+    }
+
+    /**
+     * Whether a terminal action for `$jobKey` succeeded since the last reset, through any
+     * action client.
+     *
+     * @internal
+     */
+    public static function wasHandledFor(string $jobKey): bool
+    {
+        return isset(self::$handledJobs[$jobKey]);
+    }
+
+    /**
+     * The job command for `$jobKey` that failed since the last reset, if any, with its
+     * operation, failure and number of requests sent.
+     *
+     * @return array{jobKey: string, command: string, failure: \Throwable, attempts: int}|null
+     *
+     * @internal
+     */
+    public static function failedCommandFor(string $jobKey): ?array
+    {
+        return self::$failedCommands[$jobKey] ?? null;
+    }
+
+    /**
      * Send a terminal-action request, recording whether it was interrupted.
      *
      * The flag is set only while the request is on the wire. Anything thrown while the
@@ -161,25 +344,149 @@ final class JobActionClient
      * `fail(retries - 1)` that consumes a retry or creates an incident, hiding the
      * authentication failure — so it is preserved alongside `ApiException`.
      *
-     * @param \Closure(JobApi, string): mixed $request
+     * Unknown outcomes are retried as {@see JobCommandRetryPolicy} allows (issue #198).
+     *
+     * @param 'completeJob'|'failJob'|'throwError' $command
+     * @param callable(): mixed $request
      */
-    private function send(\Closure $request): void
+    private function send(string $command, callable $request): void
     {
         $this->actionInFlight = true;
         $this->actionFailure = null;
-        try {
-            $request($this->jobApi, $this->jobKey());
-        } catch (ApiException|AuthenticationException $interrupted) {
-            $this->actionFailure = $interrupted;
+        $this->lastCommand = $command;
+        $fenced = $this->job->getJobLeaseToken() !== null;
+        // One attempt budget and lease cutoff for this command's resends after an unknown
+        // outcome.
+        $scope = $this->retryPolicy->scope($command, $fenced, $this->deadline());
+        $this->lastAttempts = 0;
+        $wasSent = self::commandSentFor($this->jobKey());
+        self::recordCommandSent($this->jobKey());
+        while (true) {
+            $before = $scope->sent();
+            try {
+                $scope->run($request);
+                $this->countUnscopedSend($scope, $before);
+                $this->lastAttempts = $scope->sent();
+                break;
+            } catch (\Throwable $failure) {
+                $this->countUnscopedSend($scope, $before);
+                $this->lastAttempts = $scope->sent();
+                // Any earlier request makes this a retry.
+                if ($scope->sent() > 1 && $this->retryLanded($failure, $command, $fenced)) {
+                    break;
+                }
+                $delay = null;
+                if (self::isUnknownOutcome($failure)) {
+                    $scope->markOutcomeUnknown();
+                    $delay = $this->retryPolicy->nextDelayMs($command, $fenced, $this->deadline(), max(1, $scope->sent()));
+                }
+                if ($delay === null || !$scope->waitAndMaySend($delay)) {
+                    if (!$failure instanceof ApiException && !$failure instanceof AuthenticationException) {
+                        // Raised while the generated client built the request (e.g. variables
+                        // that cannot be JSON-encoded): nothing was sent, so this is a local
+                        // data problem the worker turns into a normal job failure.
+                        $this->actionInFlight = false;
+                        if (!$wasSent && self::$dispatchDepth > 0) {
+                            unset(self::$sentJobs[$this->jobKey()]);
+                        }
 
-            throw $interrupted;
-        } catch (\Throwable $throwable) {
-            $this->actionInFlight = false;
+                        throw $failure;
+                    }
+                    $this->actionFailure = $failure;
+                    if (self::$dispatchDepth > 0) {
+                        self::$failedCommands[$this->jobKey()] = ['jobKey' => $this->jobKey(), 'command' => $command, 'failure' => $failure, 'attempts' => $this->lastAttempts];
+                    }
 
-            throw $throwable;
+                    throw $failure;
+                }
+            }
         }
         $this->actionInFlight = false;
         $this->handled = true;
+        if (self::$dispatchDepth > 0) {
+            unset(self::$failedCommands[$this->jobKey()]);
+            self::$handledJobs[$this->jobKey()] = true;
+        }
+    }
+
+    /**
+     * Count the request just sent when no HTTP-layer retry counted it (this release line
+     * has none), so the budget and the retry classification see every attempt.
+     */
+    private function countUnscopedSend(JobCommandRetryScope $scope, int $before): void
+    {
+        if ($scope->sent() === $before) {
+            $scope->recordSend();
+        }
+    }
+
+    /**
+     * Whether a retry's failure means the command is done: `404` (the first attempt landed,
+     * or the job is gone), or `409` on a leased command (the job was re-activated).
+     */
+    private function retryLanded(\Throwable $failure, string $command, bool $fenced): bool
+    {
+        if (!$failure instanceof ApiException) {
+            return false;
+        }
+        $logger = $this->retryPolicy->logger;
+        if ($failure->getCode() === 404) {
+            $logger?->debug(sprintf('Job %s: %s retry got 404; the first attempt landed or the job is gone', $this->jobKey(), $command));
+
+            return true;
+        }
+        if ($fenced && $failure->getCode() === 409) {
+            $logger?->info(sprintf('Job %s: %s retry got 409; the job was re-activated (stale lease token)', $this->jobKey(), $command));
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * An outcome that leaves open whether the command was applied: `500`, `502`, `504`,
+     * or no response after the request may have been sent. Not-applied failures (429,
+     * 503, a connection that failed before send) are not unknown outcomes.
+     *
+     * @internal
+     */
+    public static function isUnknownOutcome(\Throwable $failure): bool
+    {
+        return $failure instanceof ApiException
+            && \in_array($failure->getCode(), [0, 500, 502, 504], true)
+            && !($failure->getCode() === 0 && self::isPreSendTransportFailure($failure));
+    }
+
+    /**
+     * Whether a no-response failure is known to have happened before the request was sent.
+     *
+     * The generated client wraps Guzzle's ConnectException in an ApiException with code 0 and
+     * no previous exception, so the curl error in the message is the only context left.
+     * curl errors 5/6 (proxy/host not resolved), 7 (connection refused), 35/60 (TLS
+     * handshake / certificate) and a connect-phase timeout (28 "Connection/Resolving timed
+     * out") fail before send. Anything else (e.g. 28 "Operation timed out", 52, 56) stays
+     * an unknown outcome.
+     *
+     * @internal
+     */
+    public static function isPreSendTransportFailure(ApiException $failure): bool
+    {
+        $message = $failure->getMessage();
+        if (preg_match('/cURL error (5|6|7|35|60)\b/', $message) === 1) {
+            return true;
+        }
+
+        return preg_match('/cURL error 28\b.*\b(Connection|Resolving) timed out/i', $message) === 1;
+    }
+
+    private function deadline(): int
+    {
+        try {
+            return $this->job->getDeadline();
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     private function jobKey(): string

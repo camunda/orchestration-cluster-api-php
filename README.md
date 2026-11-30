@@ -237,6 +237,24 @@ function custom_http_client(CamundaConfiguration $configuration): CamundaClient
 }
 ```
 
+### Job command retries
+
+**Job commands** (`completeJob`, `failJob`, `throwJobError`) are not idempotent: if a command was applied but its response was lost, a retry gets `404 Job not found`. After an **unknown** outcome (504, 502, 500, a read timeout or a connection reset after the request was sent), `JobWorker` and the `JobActionClient` returned by `$client->jobActions($job)` send the command again depending on whether it is fenced by a job lease token:
+
+| Command | Lease token present | No lease token |
+|---|---|---|
+| `completeJob` | Retry | Retry |
+| `failJob` | Retry | Not retried (default); governed by the switch below |
+| `throwJobError` | Retry | Same as `failJob` |
+
+Retries use at most 3 attempts in total, with exponential backoff and full jitter (100 ms base, 2 s cap). A failure the server reports as not applied (e.g. 429, 503, or a connection that failed before the request was sent) is not retried. A lease token makes a retry idempotent: if the first attempt landed, the retry is rejected. `completeJob` is always safe to retry, because the handler's side effects are done and complete only reports them. A `failJob`/`throwJobError` without a token is different: once the lease has expired, another worker may hold the job, and a late retry would fail it or send the process down the error path while that worker is mid-job.
+
+On a retry, `404` (the first attempt landed, or the job is gone) counts as done and is logged at debug; `409` on a leased command (the job was re-activated, so the token is stale) counts as done and is logged at info. When the retries are exhausted, `JobWorker` does **not** send a `failJob`. It logs one warning ("job <key>: <command> outcome unknown after N attempts; the job may have completed, otherwise it will time out and be re-activated") and carries on with the next job. A `failJob` is only ever sent for an error thrown by the handler's own code, never for a failure of a job command. Warnings go to the `logger` (a PSR-3 `LoggerInterface`) passed in `JobWorkerOptions`, or to `error_log()` when none is set.
+
+**The unfenced fail/throwError switch.** `CAMUNDA_JOB_COMMAND_RETRY_UNFENCED` (or the same key passed to `CamundaClient::fromEnvironment([...])`, or `unfencedFailAndError` on `JobWorkerOptions`) takes two values. `off` (the default) never retries a `failJob`/`throwJobError` without a lease token after an unknown outcome. `within-lease` retries it, but only until the job's `deadline` minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS` (default 2000; `leaseMarginMs` on `JobWorkerOptions`). Precedence: the worker option, then the client configuration, then the environment, then `off`.
+
+Jobs activated without `withLease` are unfenced, so the default leaves their `failJob` behaviour unchanged. To fence them, pass `withLease: true` in `JobWorkerOptions` (Camunda 8.10+): the worker then sends the job's `jobLeaseToken` on every complete, fail and throw-error command, as does `$client->jobActions($job)` for jobs you activate yourself. A leased job rejects commands without the token, so when you send a job command by key, set `jobLeaseToken` on the request. In every case a job may be handled more than once (at-least-once delivery), so **handlers must be idempotent**.
+
 ### Credentials in debug output
 
 `CamundaConfiguration` redacts `clientSecret`, `basicAuthPassword` and `mtlsKeyPassphrase` on the debug surfaces PHP lets an object intercept: `var_dump()` and `print_r()`, which both honour `__debugInfo()`, and `json_encode()`, which uses the configuration's `JsonSerializable` implementation. A credential that is set shows as `***`; one that is not set stays `null`. `CamundaClient` and `CamundaAsyncClient` do the same on `var_dump()` and `print_r()` and additionally summarise their Guzzle client by class name, because its options carry the mTLS key passphrase. The clients have no public properties, so `json_encode()` of a client contains no credentials either. Reading `$config->clientSecret` in your own code still returns the real value.
@@ -272,6 +290,8 @@ Do not pass a configuration or client object to either, and keep their output ou
 | `CAMUNDA_WORKER_TIMEOUT` | `60000` | Default job activation timeout, in milliseconds. |
 | `CAMUNDA_WORKER_REQUEST_TIMEOUT` | `10000` | Default long-poll request timeout, in milliseconds. |
 | `CAMUNDA_WORKER_NAME` | — | Default worker name reported when activating jobs. |
+| `CAMUNDA_JOB_COMMAND_RETRY_UNFENCED` | `off` | Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it. |
+| `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS` | `2000` | Safety margin in milliseconds before the job deadline at which `within-lease` retries stop. |
 | `CAMUNDA_MTLS_CERT_PATH` | — | Path to the client certificate for mutual TLS. |
 | `CAMUNDA_MTLS_KEY_PATH` | — | Path to the client private key for mutual TLS. |
 | `CAMUNDA_MTLS_CA_PATH` | — | Path to the CA bundle used to verify the server certificate. |

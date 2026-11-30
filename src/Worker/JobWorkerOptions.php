@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration\Worker;
 
+use Camunda\Orchestration\Config\UnfencedFailAndError;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -24,6 +25,14 @@ final class JobWorkerOptions
      * @param list<string> $tenantIds Tenants to activate jobs for (empty = default).
      * @param LoggerInterface|null $logger Receives worker warnings, e.g. a job command whose
      *        outcome is unknown (default: PHP's `error_log()`).
+     * @param bool|null $withLease Activate jobs with a lease (`withLease`), so every job command
+     *        carries the job's lease token and a retry cannot act on another activation. Null
+     *        leaves it to the server default (no lease).
+     * @param UnfencedFailAndError|null $unfencedFailAndError Retry of `failJob`/`throwError`
+     *        without a lease token after an unknown outcome; overrides the client setting
+     *        (`CAMUNDA_JOB_COMMAND_RETRY_UNFENCED`) for this worker.
+     * @param int|null $leaseMarginMs Margin before the job deadline at which `within-lease`
+     *        retries stop; overrides `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`.
      */
     public function __construct(
         public readonly string $type,
@@ -37,6 +46,9 @@ final class JobWorkerOptions
         public readonly ?string $workerName = null,
         public readonly array $tenantIds = [],
         public readonly ?LoggerInterface $logger = null,
+        public readonly ?bool $withLease = null,
+        public readonly ?UnfencedFailAndError $unfencedFailAndError = null,
+        public readonly ?int $leaseMarginMs = null,
     ) {
     }
 }
