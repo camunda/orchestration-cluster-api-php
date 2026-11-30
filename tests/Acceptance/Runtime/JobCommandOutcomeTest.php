@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LogLevel;
 
 /**
  * Issue #193: job commands are retried only when the server says they were not applied
@@ -36,6 +37,9 @@ final class JobCommandOutcomeTest extends TestCase
 
     /** @var list<string> */
     private array $warnings = [];
+
+    /** @var list<string> */
+    private array $debugs = [];
 
     /** @return iterable<string, array{int}> */
     public static function unknownOutcomeStatuses(): iterable
@@ -445,20 +449,85 @@ final class JobCommandOutcomeTest extends TestCase
         );
     }
 
+    public function testHandlerFailingThenReturningSendsOnlyTheFail(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): array {
+                    $action->fail(retries: 0, errorMessage: 'nope');
+
+                    return ['ignored' => true];
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths(), 'exactly one terminal command');
+        self::assertSame([], $this->warnings);
+        self::assertStringContainsString('Job 7: handler already sent a terminal command; skipping automatic complete', implode("\n", $this->debugs));
+    }
+
+    public function testHandlerThrowingErrorThenReturningSendsOnlyTheError(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): array {
+                    $action->error('BUSINESS', 'bpmn error');
+
+                    return ['ignored' => true];
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/error'], $this->paths(), 'exactly one terminal command');
+        self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs));
+    }
+
+    public function testHandlerCompletingThenReturningSendsExactlyOneComplete(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): array {
+                    $action->complete(['done' => true]);
+
+                    return ['ignored' => true];
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/completion'], $this->paths(), 'exactly one terminal command');
+        self::assertStringContainsString('skipping automatic complete', implode("\n", $this->debugs));
+    }
+
+    public function testHandlerFailingThenThrowingGetsNoFailJobAfterTheFail(): void
+    {
+        $this->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker($this->options())->pollOnce(
+                static function (ActivatedJobResult $job, JobActionClient $action): void {
+                    $action->fail(retries: 2, errorMessage: 'nope');
+
+                    throw new \RuntimeException('after failing');
+                },
+            );
+
+        self::assertSame(['/jobs/activation', '/jobs/7/failure'], $this->paths(), 'exactly one terminal command');
+        self::assertStringContainsString('Job 7: handler threw after sending a terminal command; skipping automatic failJob', implode("\n", $this->debugs));
+    }
+
     private function options(): JobWorkerOptions
     {
-        $record = function (string $message): void {
-            $this->warnings[] = $message;
+        $record = function (string $message, bool $debug): void {
+            if ($debug) {
+                $this->debugs[] = $message;
+            } else {
+                $this->warnings[] = $message;
+            }
         };
         $logger = new class ($record) extends AbstractLogger {
-            /** @param \Closure(string): void $record */
+            /** @param \Closure(string, bool): void $record */
             public function __construct(private readonly \Closure $record)
             {
             }
 
             public function log($level, string|\Stringable $message, array $context = []): void
             {
-                ($this->record)((string) $message);
+                ($this->record)((string) $message, $level === LogLevel::DEBUG);
             }
         };
 
