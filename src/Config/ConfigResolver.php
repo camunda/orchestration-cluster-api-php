@@ -46,13 +46,21 @@ final class ConfigResolver
         'CAMUNDA_WORKER_MAX_CONCURRENT_JOBS',
         'CAMUNDA_WORKER_REQUEST_TIMEOUT',
         'CAMUNDA_WORKER_NAME',
-        'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED',
-        'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS',
         'CAMUNDA_MTLS_CERT_PATH',
         'CAMUNDA_MTLS_KEY_PATH',
         'CAMUNDA_MTLS_CA_PATH',
         'CAMUNDA_MTLS_KEY_PASSPHRASE',
         'CAMUNDA_LOAD_ENVFILE',
+    ];
+
+    /**
+     * Every environment key the SDK understands: {@see self::CONFIG_KEYS} plus the keys
+     * added later in this major (kept apart so `CONFIG_KEYS` stays unchanged).
+     */
+    public const ALL_CONFIG_KEYS = [
+        ...self::CONFIG_KEYS,
+        'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED',
+        'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS',
     ];
 
     /**
@@ -142,7 +150,7 @@ final class ConfigResolver
     private static function readEnv(): array
     {
         $out = [];
-        foreach (self::CONFIG_KEYS as $key) {
+        foreach (self::ALL_CONFIG_KEYS as $key) {
             $val = getenv($key);
             if ($val !== false) {
                 $out[$key] = $val;
