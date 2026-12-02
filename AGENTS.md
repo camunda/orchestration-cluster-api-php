@@ -114,6 +114,21 @@ model is not a signature change (models take an array), so it is not caught. Exi
   own approval. A manual run with the `api_break_approved` input covers a break no
   labelled PR introduced (e.g. a direct push). On `main` it is a no-op.
 
+### Release security gate
+
+The `security-gate` job in `publish.yml` (camunda/sdk-infra's shared
+`sdk-security-gate.yml`) checks the branch being released for open code scanning,
+Dependabot and secret scanning alerts at or above `high`, and the `release` job needs it.
+It waits for the released commit to be analysed by every code scanning tool that analysed
+its nearest analysed ancestor (CodeQL default setup on this branch).
+Dependabot only describes `main`, so on `stable/**` that check is skipped with a warning.
+
+- It runs in `mode: report` during rollout, so findings and gate errors are only warnings.
+- For a hotfix release once it enforces, set the `SECURITY_GATE_OVERRIDE_REASON` and
+  `SECURITY_GATE_OVERRIDE_EXPIRES` (`YYYY-MM-DD`, at most 30 days ahead) repo variables,
+  and delete them afterwards. To clear a false positive, dismiss the alert in the Security
+  tab instead.
+
 ## Working on an issue
 
 Every change must be traceable to a tracked, claimed, in-progress work item **before implementation starts**.
