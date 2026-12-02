@@ -18,10 +18,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: security-analysis-${{ github.ref }}
-  # Only superseded PR runs are cancelled. Every pushed commit to main or
-  # stable/** needs its own Psalm analysis: the release security gate waits
-  # for the analysis of the exact commit it publishes.
+  # Pull requests share one group per ref, so a new push to the PR cancels the
+  # superseded run. Pushes to main and stable/** get one group per commit: the
+  # release security gate waits for the Psalm analysis of the exact commit it
+  # publishes, and a shared group would cancel or replace that run (a group
+  # holds at most one pending run, even without cancel-in-progress).
+  group: security-analysis-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
