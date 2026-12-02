@@ -19,7 +19,10 @@ on:
 
 concurrency:
   group: security-analysis-${{ github.ref }}
-  cancel-in-progress: true
+  # Only superseded PR runs are cancelled. Every pushed commit to main or
+  # stable/** needs its own Psalm analysis: the release security gate waits
+  # for the analysis of the exact commit it publishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
