@@ -1784,5 +1784,12 @@
       "region": "SearchVariableHistory",
       "label": "Search variable history"
     }
+  ],
+  "getVariableHistoryItem": [
+    {
+      "file": "variable.php",
+      "region": "GetVariableHistoryItem",
+      "label": "Get variable history item"
+    }
   ]
 }
