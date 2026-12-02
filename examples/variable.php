@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Camunda\Orchestration\Examples;
 
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Semantic\VariableHistoryItemKey;
 use Camunda\Orchestration\Semantic\VariableKey;
 
 // region SearchVariables
@@ -40,3 +41,13 @@ function search_variable_history(CamundaClient $client, ?bool $truncateValues = 
     $client->searchVariableHistory($truncateValues, $variableHistoryItemSearchQuery);
 }
 // endregion SearchVariableHistory
+
+// region GetVariableHistoryItem
+/**
+ * Get variable history item.
+ */
+function get_variable_history_item(CamundaClient $client, VariableHistoryItemKey $variableHistoryItemKey): void
+{
+    $client->getVariableHistoryItem((string) $variableHistoryItemKey);
+}
+// endregion GetVariableHistoryItem
