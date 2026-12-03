@@ -64,6 +64,12 @@ jobs:
       - name: Run Psalm taint analysis
         run: vendor/bin/psalm --taint-analysis --no-cache --no-progress --report=psalm-taint.sarif
 
+      # Psalm sets no security severity in its SARIF, so code scanning would show taint alerts as
+      # unrated, and the release security gate never blocks on unrated alerts. Rate them high.
+      - name: Rate taint findings for code scanning
+        if: always() && hashFiles('psalm-taint.sarif') != ''
+        run: bash scripts/rate-taint-sarif.sh psalm-taint.sarif
+
       # Fork PRs get a read-only token and cannot upload to code scanning; the analysis above
       # still runs and still gates the PR.
       - name: Upload SARIF to code scanning
