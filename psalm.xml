@@ -2,9 +2,11 @@
 <!--
   Psalm configuration for the security (taint) analysis. See `make security-scan`.
 
-  Psalm is used here ONLY for its taint analysis mode (the taint-analysis flag): it tracks untrusted data (sources such as
-  $_GET, $_SERVER, getenv(), HTTP response bodies) into dangerous sinks (shell, eval, include,
-  file access, SQL, ...). Type correctness is enforced separately by PHPStan (level max).
+  Psalm is used here ONLY for its taint analysis mode (the taint-analysis flag): it tracks untrusted data from taint
+  sources into dangerous sinks (shell, eval, include, file access, SQL, ...). Only Psalm's built-in sources are tracked (among
+  them the request superglobals $_GET, $_POST, $_COOKIE and $_REQUEST); no custom sources are modelled, so values from
+  getenv() or HTTP response bodies are not treated as tainted. The self-test (`make security-selftest`) proves a $_GET-to-shell flow is detected.
+  Type correctness is enforced separately by PHPStan (level max).
 
   Scope: the hand-written runtime in src/. The machine-generated code is excluded:
     - generated/                       (openapi-generator output, never hand-edited)
