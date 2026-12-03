@@ -96,4 +96,5 @@ CodeQL does not support PHP, so the `Security analysis` workflow (`.github/workf
 
 - `make security-scan` runs the same analysis locally.
 - `make security-selftest` proves the analysis is alive: it must flag the deliberately vulnerable fixture in `security/selftest/`. CI runs it before the real scan so a no-op scan cannot pass silently.
+- Psalm's SARIF has no security severity, so CI rates every taint finding high (`scripts/rate-taint-sarif.sh`) before uploading it. Unrated code scanning alerts never block a release through the security gate. The self-test checks that the real report gets rated.
 - Fix a finding by removing the tainted flow (validate or encode the value). Do not add a baseline or a suppression without a written justification in the PR.
