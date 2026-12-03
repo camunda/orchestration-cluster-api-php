@@ -36,13 +36,18 @@ else
   failures=$((failures + 1))
 fi
 
-printf 'not json' >"$dir/broken.sarif"
-if bash scripts/rate-taint-sarif.sh "$dir/broken.sarif" >/dev/null 2>&1; then
-  echo "FAIL - an invalid report must fail" >&2
-  failures=$((failures + 1))
-else
-  echo "ok   - an invalid report fails"
-fi
+rejects() { # rejects <description> <report content>
+  printf '%s' "$2" >"$dir/bad.sarif"
+  if bash scripts/rate-taint-sarif.sh "$dir/bad.sarif" >/dev/null 2>&1; then
+    echo "FAIL - ${1} must fail" >&2
+    failures=$((failures + 1))
+  else
+    echo "ok   - ${1} fails"
+  fi
+}
+rejects 'an invalid report' 'not json'
+rejects 'an empty report' ''
+rejects 'a whitespace-only report' $'  \n'
 if bash scripts/rate-taint-sarif.sh "$dir/missing.sarif" >/dev/null 2>&1; then
   echo "FAIL - a missing report must fail" >&2
   failures=$((failures + 1))

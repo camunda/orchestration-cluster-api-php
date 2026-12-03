@@ -14,7 +14,8 @@ file="${1:?usage: rate-taint-sarif.sh <sarif file>}"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
-jq '
+# -e: an empty report produces no output, which must fail rather than replace the file.
+jq -e '
   .runs |= map(
     (.tool.driver.rules // []) as $rules
     | .tool.driver.rules = ($rules | map(
