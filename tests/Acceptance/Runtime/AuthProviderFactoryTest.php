@@ -85,7 +85,7 @@ final class AuthProviderFactoryTest extends TestCase
         self::assertSame('zeebe.camunda.io', $form['audience']);
     }
 
-    public function testOAuthProviderDiscoversAPsr18ClientWhenNoneIsInjected(): void
+    public function testOAuthProviderBuildsATokenClientWhenNoneIsInjected(): void
     {
         $config = ConfigResolver::resolve(environment: [
             'CAMUNDA_CLIENT_ID' => 'c',
@@ -134,6 +134,32 @@ final class AuthProviderFactoryTest extends TestCase
         $provider = AuthProviderFactory::fromConfiguration($this->mtlsConfig());
 
         $client = (new \ReflectionProperty(OAuthClientCredentialsProvider::class, 'httpClient'))->getValue($provider);
+        self::assertInstanceOf(GuzzleClient::class, $client);
+        $seen = [];
+        $handler = static function (RequestInterface $request, array $options) use (&$seen) {
+            $seen = $options;
+            return Create::promiseFor(new Response(200, [], '{"access_token":"abc"}'));
+        };
+        $client->send(new \GuzzleHttp\Psr7\Request('POST', 'https://idp.example.test/token'), ['handler' => $handler]);
+
+        self::assertSame(['/certs/client.pem', 'pw'], $seen['cert'] ?? null);
+        self::assertSame(['/certs/client.key', 'pw'], $seen['ssl_key'] ?? null);
+        self::assertSame('/certs/ca.pem', $seen['verify'] ?? null);
+    }
+
+    public function testForkedChildTokenClientUsesTheMtlsAndCustomCaOptions(): void
+    {
+        $child = \Camunda\Orchestration\CamundaClient::fromConfiguration($this->mtlsConfig())->forChildProcess();
+
+        $httpClient = (new \ReflectionProperty(\Camunda\Orchestration\CamundaClient::class, 'httpClientFactory'))->getValue($child);
+        self::assertIsCallable($httpClient);
+        $factoryRef = new \ReflectionFunction(\Closure::fromCallable($httpClient));
+        $vars = $factoryRef->getStaticVariables();
+        self::assertArrayHasKey('auth', $vars);
+        $method = new \ReflectionMethod(\Camunda\Orchestration\CamundaClient::class, 'childAuth');
+        $childAuth = $method->invoke(null, $this->mtlsConfig(), $vars['auth']);
+        self::assertInstanceOf(OAuthClientCredentialsProvider::class, $childAuth);
+        $client = (new \ReflectionProperty(OAuthClientCredentialsProvider::class, 'httpClient'))->getValue($childAuth);
         self::assertInstanceOf(GuzzleClient::class, $client);
         $seen = [];
         $handler = static function (RequestInterface $request, array $options) use (&$seen) {

@@ -24,7 +24,6 @@ use Camunda\Orchestration\Worker\JobCommandRetryPolicy;
 use Camunda\Orchestration\Worker\JobWorker;
 use Camunda\Orchestration\Worker\JobWorkerOptions;
 use GuzzleHttp\ClientInterface;
-use Http\Discovery\Psr18ClientDiscovery;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -107,7 +106,7 @@ final class CamundaClient
         return new self(
             $config,
             HttpClientFactory::create($config, $auth),
-            static fn (): ClientInterface => HttpClientFactory::create($config, self::childAuth($auth)),
+            static fn (): ClientInterface => HttpClientFactory::create($config, self::childAuth($config, $auth)),
         );
     }
 
@@ -140,10 +139,10 @@ final class CamundaClient
      * gets a new token HTTP client, so a refresh in the child does not reuse the parent's
      * connection either.
      */
-    private static function childAuth(AuthProvider $auth): AuthProvider
+    private static function childAuth(CamundaConfiguration $config, AuthProvider $auth): AuthProvider
     {
         return $auth instanceof OAuthClientCredentialsProvider
-            ? $auth->withTokenHttpClient(Psr18ClientDiscovery::find())
+            ? $auth->withTokenHttpClient(HttpClientFactory::createTokenClient($config))
             : $auth;
     }
 
