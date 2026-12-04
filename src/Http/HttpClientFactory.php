@@ -43,6 +43,40 @@ final class HttpClientFactory
             'http_errors' => false,
         ];
 
+        $options += self::tlsOptions($config);
+
+        return new GuzzleClient($options);
+    }
+
+    /**
+     * Builds the PSR-18 client for the OAuth token exchange, with the same mTLS and
+     * custom-CA options as the REST client, so a token endpoint behind a private CA or
+     * one that requires a client certificate works too.
+     *
+     * @param (callable(\Psr\Http\Message\RequestInterface, array<int|string, mixed>): \GuzzleHttp\Promise\PromiseInterface)|null $handler
+     *   Transport handler; defaults to Guzzle's automatic choice. Mainly useful for tests.
+     */
+    public static function createTokenClient(
+        CamundaConfiguration $config,
+        ?callable $handler = null,
+    ): GuzzleClient {
+        /** @var array<string, mixed> $options */
+        $options = [
+            'handler' => HandlerStack::create($handler),
+            'http_errors' => false,
+        ];
+
+        return new GuzzleClient($options + self::tlsOptions($config));
+    }
+
+    /**
+     * The Guzzle request options for mTLS and a custom CA bundle.
+     *
+     * @return array<string, mixed>
+     */
+    private static function tlsOptions(CamundaConfiguration $config): array
+    {
+        $options = [];
         if ($config->mtlsCertPath !== null) {
             $options['cert'] = $config->mtlsKeyPassphrase !== null
                 ? [$config->mtlsCertPath, $config->mtlsKeyPassphrase]
@@ -57,6 +91,6 @@ final class HttpClientFactory
             $options['verify'] = $config->mtlsCaPath;
         }
 
-        return new GuzzleClient($options);
+        return $options;
     }
 }
