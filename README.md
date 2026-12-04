@@ -36,7 +36,7 @@ helps close that gap.
 
 - PHP 8.2 or later
 - [Composer](https://getcomposer.org/)
-- `ext-curl` and `ext-json`; `ext-pcntl` is optional (enables forked job workers)
+- `ext-json`; `ext-pcntl` is optional (enables forked job workers); `ext-curl` is recommended (needed for post-quantum TLS, see below)
 
 ### Stable release (recommended for production)
 

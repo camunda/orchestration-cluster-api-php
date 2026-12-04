@@ -14,7 +14,8 @@ use SplFileInfo;
  * Post-quantum TLS guard. The SDK leaves TLS negotiation to libcurl, so a PQ-capable
  * TLS library (OpenSSL 3.5+, GnuTLS 3.8.9+) negotiates the hybrid X25519MLKEM768 key
  * exchange by default. Pinning key-exchange groups, curves, cipher suites or TLS
- * versions in SDK code would silently disable it, so this test fails if `src/` does so.
+ * versions in SDK code would silently disable it, so this test fails if `src/`,
+ * `generated/` or `hooks/` does so.
  */
 final class PostQuantumTlsGuardTest extends TestCase
 {
@@ -34,15 +35,22 @@ final class PostQuantumTlsGuardTest extends TestCase
         '/CURL_SSLVERSION_/',
         '/[\'"]crypto_method[\'"]/',
         '/STREAM_CRYPTO_METHOD_/',
-        '/[\'"](ciphers|ecdh_curve|curves|groups)[\'"]\s*=>/',
+        self::GENERIC_KEY,
     ];
+
+    private const GENERIC_KEY = '/[\'"](ciphers|ecdh_curve|curves|groups)[\'"]\s*=>/';
 
     public function testSourceDoesNotPinTlsGroupsCiphersOrVersions(): void
     {
         $violations = [];
         foreach (self::sourceFiles() as $path) {
             $code = (string) file_get_contents($path);
+            $isModel = str_contains(str_replace('\\', '/', $path), '/generated/src/Model/');
             foreach (self::FORBIDDEN as $pattern) {
+                // Generated models legitimately carry API fields such as `'groups' =>`.
+                if ($isModel && $pattern === self::GENERIC_KEY) {
+                    continue;
+                }
                 if (preg_match($pattern, $code) === 1) {
                     $violations[] = sprintf('%s matches %s', $path, $pattern);
                 }
@@ -85,10 +93,14 @@ final class PostQuantumTlsGuardTest extends TestCase
     private static function sourceFiles(): array
     {
         $files = [];
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 3) . '/src'));
-        foreach ($iterator as $file) {
-            if ($file instanceof SplFileInfo && $file->isFile() && $file->getExtension() === 'php') {
-                $files[] = $file->getPathname();
+        foreach (['src', 'generated', 'hooks'] as $root) {
+            $dir = dirname(__DIR__, 3) . '/' . $root;
+            self::assertDirectoryExists($dir);
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file instanceof SplFileInfo && $file->isFile() && $file->getExtension() === 'php') {
+                    $files[] = $file->getPathname();
+                }
             }
         }
         self::assertNotSame([], $files);
