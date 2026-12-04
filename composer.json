@@ -14,6 +14,7 @@
     "type": "library",
     "require": {
         "php": "^8.2",
+        "ext-curl": "*",
         "ext-json": "*",
         "ext-mbstring": "*",
         "psr/http-client": "^1.0",
