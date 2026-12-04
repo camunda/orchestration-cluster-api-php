@@ -36,7 +36,7 @@ helps close that gap.
 
 - PHP 8.2 or later
 - [Composer](https://getcomposer.org/)
-- `ext-json`; `ext-pcntl` is optional (enables forked job workers); `ext-curl` is recommended (needed for post-quantum TLS, see below)
+- `ext-json`; `ext-pcntl` is optional (enables forked job workers); `ext-curl` is required (needed for post-quantum TLS, see below)
 
 ### Stable release (recommended for production)
 
@@ -225,7 +225,10 @@ The SDK does not configure TLS groups, curves, cipher suites or protocol version
 uses libcurl, so the TLS library your PHP curl extension is linked against decides what is
 negotiated. To negotiate the hybrid post-quantum key exchange `X25519MLKEM768` with a
 server that offers it, libcurl must be built against **OpenSSL 3.5 or later** or
-**GnuTLS 3.8.9 or later**. Older libraries fall back to classical key exchange.
+**GnuTLS 3.8.9 or later** (GnuTLS 3.8.8 had experimental support). GnuTLS also needs a
+build with post-quantum support enabled (through liboqs or leancrypto), so its version
+alone does not confirm it. Without a PQ-capable library, libcurl falls back to classical
+key exchange.
 
 Check which TLS library your runtime uses:
 

@@ -16,6 +16,7 @@
         "php": "^8.2",
         "ext-json": "*",
         "ext-mbstring": "*",
+        "ext-curl": "*",
         "psr/http-client": "^1.0",
         "psr/http-factory": "^1.0",
         "psr/http-message": "^1.1 || ^2.0",
@@ -36,7 +37,6 @@
         "vimeo/psalm": "^6.5"
     },
     "suggest": {
-        "ext-curl": "Guzzle's curl handler; required for post-quantum TLS (libcurl built against OpenSSL 3.5+ or GnuTLS 3.8.9+)",
         "vlucas/phpdotenv": "Load Camunda configuration from a .env file (CAMUNDA_LOAD_ENVFILE)",
         "php-http/httplug": "Enable the asynchronous CamundaAsyncClient via any HTTPlug HttpAsyncClient",
         "ext-pcntl": "Enable forked concurrency for job workers",

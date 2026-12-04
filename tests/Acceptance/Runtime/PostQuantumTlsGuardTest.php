@@ -38,7 +38,7 @@ final class PostQuantumTlsGuardTest extends TestCase
         self::GENERIC_KEY,
     ];
 
-    private const GENERIC_KEY = '/[\'"](ciphers|ecdh_curve|curves|groups)[\'"]\s*=>/';
+    private const GENERIC_KEY = '/[\'"](ciphers|ecdh_curve|curves|groups)[\'"]\s*(=>|\]\s*=(?!=))/';
 
     public function testSourceDoesNotPinTlsGroupsCiphersOrVersions(): void
     {
@@ -85,6 +85,9 @@ final class PostQuantumTlsGuardTest extends TestCase
         yield 'guzzle crypto_method' => ["['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT]"];
         yield 'stream ciphers' => ["['ssl' => ['ciphers' => 'ECDHE']]"];
         yield 'stream curve' => ["['ecdh_curve' => 'prime256v1']"];
+        yield 'indexed curve' => ['$options[\'stream_context\'][\'ssl\'][\'ecdh_curve\'] = \'prime256v1\';'];
+        yield 'indexed ciphers' => ['$ssl[\'ciphers\'] = \'ECDHE\';'];
+        yield 'indexed groups' => ['$ssl["groups"]= \'x25519\';'];
     }
 
     /**
