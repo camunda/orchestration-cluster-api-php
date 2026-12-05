@@ -17,8 +17,9 @@ use Camunda\Orchestration\Exception\ConfigurationException;
  *   3. built-in defaults
  *
  * Auth strategy is taken from CAMUNDA_AUTH_STRATEGY when set, otherwise auto-detected:
- * OAuth credentials => OAUTH, basic credentials => BASIC, otherwise a bearer token =>
- * BEARER, none => NONE. If both OAuth and basic credentials are present the strategy
+ * OAuth credentials => OAUTH, basic credentials => BASIC, BEARER only when
+ * CAMUNDA_BEARER_TOKEN is the sole credential set (no OAuth/Basic field, even a
+ * partial one), none => NONE. If both OAuth and basic credentials are present the strategy
  * must be set explicitly.
  */
 final class ConfigResolver
