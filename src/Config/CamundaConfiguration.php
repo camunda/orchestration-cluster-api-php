@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration\Config;
 
+use Camunda\Orchestration\Exception\ConfigurationException;
+
 /**
  * Immutable, fully-resolved Camunda SDK configuration.
  *
@@ -23,7 +25,7 @@ final class CamundaConfiguration implements \JsonSerializable
     public const DEFAULT_TENANT_ID = '<default>';
 
     /**
-     * @param 'NONE'|'OAUTH'|'BASIC' $authStrategy
+     * @param 'NONE'|'OAUTH'|'BASIC'|'BEARER' $authStrategy
      * @param list<string> $tenantIds
      */
     public function __construct(
@@ -50,7 +52,13 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly int $httpRetryMaxDelayMs = 2000,
         public readonly UnfencedFailAndError $jobCommandRetryUnfencedFailAndError = UnfencedFailAndError::Off,
         public readonly int $jobCommandRetryLeaseMarginMs = 2000,
+        public readonly ?string $bearerToken = null,
     ) {
+        if ($authStrategy === 'BEARER' && ($bearerToken === null || trim($bearerToken) === '')) {
+            throw new ConfigurationException(
+                'CAMUNDA_BEARER_TOKEN is required when CAMUNDA_AUTH_STRATEGY=BEARER.'
+            );
+        }
     }
 
     /**
@@ -89,6 +97,7 @@ final class CamundaConfiguration implements \JsonSerializable
             'httpRetryMaxDelayMs' => $this->httpRetryMaxDelayMs,
             'jobCommandRetryUnfencedFailAndError' => $this->jobCommandRetryUnfencedFailAndError->value,
             'jobCommandRetryLeaseMarginMs' => $this->jobCommandRetryLeaseMarginMs,
+            'bearerToken' => self::redact($this->bearerToken),
         ];
     }
 
