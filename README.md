@@ -36,7 +36,7 @@ helps close that gap.
 
 - PHP 8.2 or later
 - [Composer](https://getcomposer.org/)
-- `ext-json`; `ext-pcntl` is optional (enables forked job workers)
+- `ext-json`; `ext-pcntl` is optional (enables forked job workers); `ext-curl` is required (needed for post-quantum TLS, see below)
 
 ### Stable release (recommended for production)
 
@@ -243,6 +243,30 @@ function mtls_client(): CamundaClient
     ));
 }
 ```
+
+### Post-quantum TLS
+
+The SDK does not configure TLS groups, curves, cipher suites or protocol versions. Guzzle
+uses libcurl, so the TLS library your PHP curl extension is linked against decides what is
+negotiated. To negotiate the hybrid post-quantum key exchange `X25519MLKEM768` with a
+server that offers it, libcurl must be built against **OpenSSL 3.5 or later** or
+**GnuTLS 3.8.9 or later** (GnuTLS 3.8.8 had experimental support). GnuTLS also needs a
+build with post-quantum support enabled (through liboqs or leancrypto), so its version
+alone does not confirm it. Without a PQ-capable library, libcurl falls back to classical
+key exchange.
+
+Check which TLS library your runtime uses:
+
+```sh
+php -r 'echo curl_version()["ssl_version"], PHP_EOL;'
+```
+
+For example, `OpenSSL/3.5.0` can negotiate the hybrid; `OpenSSL/3.0.13` cannot.
+
+If you supply your own Guzzle client (see below) or pass curl options such as
+`CURLOPT_SSL_EC_CURVES`, `CURLOPT_SSL_CIPHER_LIST`, `CURLOPT_SSLVERSION` or Guzzle's
+`crypto_method`, you can restrict the key-exchange groups and silently disable
+post-quantum TLS. The SDK's own code is checked in CI so that it never pins these.
 
 ### Custom Guzzle middleware
 
