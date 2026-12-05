@@ -6,6 +6,7 @@ namespace Camunda\Orchestration\Tests\Acceptance\Runtime;
 
 use Camunda\Orchestration\Auth\AuthProviderFactory;
 use Camunda\Orchestration\Auth\BasicAuthProvider;
+use Camunda\Orchestration\Auth\BearerAuthProvider;
 use Camunda\Orchestration\Auth\NoneAuthProvider;
 use Camunda\Orchestration\Auth\OAuthClientCredentialsProvider;
 use Camunda\Orchestration\Config\CamundaConfiguration;
@@ -35,6 +36,20 @@ final class AuthProviderFactoryTest extends TestCase
 
         self::assertInstanceOf(BasicAuthProvider::class, $provider);
         self::assertSame(['Authorization' => 'Basic ' . base64_encode('demo:pa:ss')], $provider->getHeaders());
+    }
+
+    public function testBearerStrategyYieldsStaticBearerHeader(): void
+    {
+        $provider = AuthProviderFactory::fromConfiguration(new CamundaConfiguration(
+            restAddress: 'http://h/v2',
+            authStrategy: 'BEARER',
+            bearerToken: 'nano-token',
+        ));
+
+        self::assertInstanceOf(BearerAuthProvider::class, $provider);
+        self::assertSame(['Authorization' => 'Bearer nano-token'], $provider->getHeaders());
+        self::assertSame($provider->getHeaders(), $provider->getHeaders());
+        self::assertStringNotContainsString('nano-token', print_r($provider, true));
     }
 
     public function testBasicHeaderEncodesNonAsciiCredentialsAsRawBytes(): void

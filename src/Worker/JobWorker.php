@@ -72,12 +72,20 @@ final class JobWorker
     public function run(callable|JobHandler $handler): void
     {
         $this->running = true;
-        while ($this->running) {
+        while ($this->isRunning()) {
             $processed = $this->pollOnce($handler);
-            if ($processed === 0 && $this->running && $this->options->pollIntervalMs > 0) {
+            if ($processed === 0 && $this->isRunning() && $this->options->pollIntervalMs > 0) {
                 usleep($this->options->pollIntervalMs * 1000);
             }
         }
+    }
+
+    /**
+     * Re-read the running flag; a handler or signal handler may call {@see stop()}.
+     */
+    private function isRunning(): bool
+    {
+        return $this->running;
     }
 
     /**
