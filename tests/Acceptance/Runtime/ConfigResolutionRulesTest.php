@@ -205,6 +205,14 @@ final class ConfigResolutionRulesTest extends TestCase
             ['CAMUNDA_AUTH_STRATEGY' => 'OAUTH', 'CAMUNDA_CLIENT_SECRET' => 'shh-secret'],
             'CAMUNDA_CLIENT_ID and CAMUNDA_CLIENT_SECRET are required',
         ];
+        yield 'BEARER without a token' => [
+            ['CAMUNDA_AUTH_STRATEGY' => 'BEARER'],
+            'CAMUNDA_BEARER_TOKEN is required when CAMUNDA_AUTH_STRATEGY=BEARER',
+        ];
+        yield 'BEARER with a blank token' => [
+            ['CAMUNDA_AUTH_STRATEGY' => 'bearer', 'CAMUNDA_BEARER_TOKEN' => '   '],
+            'CAMUNDA_BEARER_TOKEN is required when CAMUNDA_AUTH_STRATEGY=BEARER',
+        ];
         yield 'BASIC without any credentials' => [
             ['CAMUNDA_AUTH_STRATEGY' => 'BASIC'],
             'CAMUNDA_BASIC_AUTH_USERNAME and CAMUNDA_BASIC_AUTH_PASSWORD are required',
@@ -217,6 +225,39 @@ final class ConfigResolutionRulesTest extends TestCase
             ['CAMUNDA_AUTH_STRATEGY' => 'BASIC', 'CAMUNDA_BASIC_AUTH_PASSWORD' => 'shh-password'],
             'CAMUNDA_BASIC_AUTH_USERNAME and CAMUNDA_BASIC_AUTH_PASSWORD are required',
         ];
+    }
+
+    public function testExplicitBearerStrategyUsesTheToken(): void
+    {
+        $config = ConfigResolver::resolve(environment: [
+            'CAMUNDA_AUTH_STRATEGY' => 'BEARER',
+            'CAMUNDA_BEARER_TOKEN' => ' tok ',
+        ]);
+
+        self::assertSame('BEARER', $config->authStrategy);
+        self::assertSame('tok', $config->bearerToken);
+    }
+
+    public function testBearerIsDetectedWhenTheTokenIsTheOnlyCredential(): void
+    {
+        $config = ConfigResolver::resolve(environment: ['CAMUNDA_BEARER_TOKEN' => 'tok']);
+
+        self::assertSame('BEARER', $config->authStrategy);
+        self::assertSame('tok', $config->bearerToken);
+    }
+
+    public function testBearerTokenDoesNotOverrideOAuthOrBasicDetection(): void
+    {
+        self::assertSame('OAUTH', ConfigResolver::resolve(environment: [
+            'CAMUNDA_BEARER_TOKEN' => 'tok',
+            'CAMUNDA_CLIENT_ID' => 'id',
+            'CAMUNDA_CLIENT_SECRET' => 'secret',
+        ])->authStrategy);
+        self::assertSame('BASIC', ConfigResolver::resolve(environment: [
+            'CAMUNDA_BEARER_TOKEN' => 'tok',
+            'CAMUNDA_BASIC_AUTH_USERNAME' => 'demo',
+            'CAMUNDA_BASIC_AUTH_PASSWORD' => 'pw',
+        ])->authStrategy);
     }
 
     public function testBothCredentialFamiliesWithoutAStrategyAreAmbiguous(): void

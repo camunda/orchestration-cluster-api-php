@@ -76,6 +76,50 @@ final class ClientHttpWiringTest extends TestCase
      * @param class-string<CamundaClient|CamundaAsyncClient> $clientClass
      */
     #[DataProvider('clientClasses')]
+    public function testDefaultHttpClientStampsBearerTokenOnRestCallsAndTopologyProbe(string $clientClass): void
+    {
+        $client = $clientClass::fromEnvironment(
+            ['CAMUNDA_REST_ADDRESS' => 'https://nano.example.test', 'CAMUNDA_BEARER_TOKEN' => 'nano-api-token'],
+        );
+        self::assertSame('BEARER', $client->configuration()->authStrategy);
+        $sent = $this->interceptTransport($this->guzzleOf($client), [
+            new Response(200, [], '{}'),
+            new Response(200, [], '{}'),
+        ]);
+
+        // The topology probe, through the generated operation.
+        $topology = $client->getTopology();
+        if ($topology instanceof \GuzzleHttp\Promise\PromiseInterface) {
+            $topology->wait();
+        }
+        // Any other REST call.
+        $this->guzzleOf($client)->request('POST', 'https://nano.example.test/v2/process-instances/search');
+
+        self::assertCount(2, $sent);
+        $probe = $sent[0];
+        self::assertInstanceOf(RequestInterface::class, $probe);
+        self::assertStringEndsWith('/v2/topology', (string) $probe->getUri());
+        foreach ($sent as $request) {
+            self::assertSame('Bearer nano-api-token', $request->getHeaderLine('Authorization'));
+        }
+    }
+
+    /**
+     * @param class-string<CamundaClient|CamundaAsyncClient> $clientClass
+     */
+    #[DataProvider('clientClasses')]
+    public function testBearerStrategyWithoutATokenFailsAtClientConstruction(string $clientClass): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('CAMUNDA_BEARER_TOKEN is required');
+
+        $clientClass::fromConfiguration(new CamundaConfiguration('https://c.test/v2', 'BEARER'));
+    }
+
+    /**
+     * @param class-string<CamundaClient|CamundaAsyncClient> $clientClass
+     */
+    #[DataProvider('clientClasses')]
     public function testDefaultHttpClientIsAnonymousForNoneStrategy(string $clientClass): void
     {
         $client = $clientClass::fromConfiguration(new CamundaConfiguration('https://c.test/v2', 'NONE'));

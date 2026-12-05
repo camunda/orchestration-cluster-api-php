@@ -17,8 +17,9 @@ use Camunda\Orchestration\Exception\ConfigurationException;
  *   3. built-in defaults
  *
  * Auth strategy is taken from CAMUNDA_AUTH_STRATEGY when set, otherwise auto-detected:
- * OAuth credentials => OAUTH, basic credentials => BASIC, neither => NONE. If both are
- * present the strategy must be set explicitly.
+ * OAuth credentials => OAUTH, basic credentials => BASIC, otherwise a bearer token =>
+ * BEARER, none => NONE. If both OAuth and basic credentials are present the strategy
+ * must be set explicitly.
  */
 final class ConfigResolver
 {
@@ -35,6 +36,7 @@ final class ConfigResolver
         'CAMUNDA_AUTH_STRATEGY',
         'CAMUNDA_BASIC_AUTH_USERNAME',
         'CAMUNDA_BASIC_AUTH_PASSWORD',
+        'CAMUNDA_BEARER_TOKEN',
         'CAMUNDA_CLIENT_ID',
         'CAMUNDA_CLIENT_SECRET',
         'CAMUNDA_CLIENT_AUTH_CLIENTID',
@@ -70,7 +72,7 @@ final class ConfigResolver
         return [
             ['variable' => 'CAMUNDA_REST_ADDRESS', 'default' => self::DEFAULT_REST_ADDRESS, 'description' => 'Cluster REST endpoint. `/v2` is appended automatically when absent.'],
             ['variable' => 'ZEEBE_REST_ADDRESS', 'default' => '', 'description' => 'Legacy alias for `CAMUNDA_REST_ADDRESS` (used only when the latter is unset).'],
-            ['variable' => 'CAMUNDA_AUTH_STRATEGY', 'default' => '', 'description' => '`NONE`, `BASIC`, or `OAUTH`. Auto-detected from the supplied credentials when unset.'],
+            ['variable' => 'CAMUNDA_AUTH_STRATEGY', 'default' => '', 'description' => '`NONE`, `BASIC`, `OAUTH`, or `BEARER`. Auto-detected from the supplied credentials when unset (`BEARER` only when `CAMUNDA_BEARER_TOKEN` is the sole credential set).'],
             ['variable' => 'CAMUNDA_CLIENT_ID', 'default' => '', 'description' => 'OAuth client id.'],
             ['variable' => 'CAMUNDA_CLIENT_SECRET', 'default' => '', 'description' => 'OAuth client secret.'],
             ['variable' => 'CAMUNDA_CLIENT_AUTH_CLIENTID', 'default' => '', 'description' => 'Legacy alias for `CAMUNDA_CLIENT_ID`.'],
@@ -79,6 +81,7 @@ final class ConfigResolver
             ['variable' => 'CAMUNDA_TOKEN_AUDIENCE', 'default' => self::DEFAULT_AUDIENCE, 'description' => 'OAuth token audience.'],
             ['variable' => 'CAMUNDA_BASIC_AUTH_USERNAME', 'default' => '', 'description' => 'Basic-auth username.'],
             ['variable' => 'CAMUNDA_BASIC_AUTH_PASSWORD', 'default' => '', 'description' => 'Basic-auth password.'],
+            ['variable' => 'CAMUNDA_BEARER_TOKEN', 'default' => '', 'description' => 'Static bearer token sent as `Authorization: Bearer <token>` on every request when `CAMUNDA_AUTH_STRATEGY=BEARER` (e.g. a remote Nano server\'s `NANOBPM_API_TOKEN`). Never refreshed. Redacted in configuration dumps.'],
             ['variable' => 'CAMUNDA_TENANT_ID', 'default' => '', 'description' => 'Default tenant id applied to tenant-scoped commands when the caller passes none (`<default>` when unset).'],
             ['variable' => 'CAMUNDA_TENANT_IDS', 'default' => '', 'description' => 'Comma-separated default tenant ids (e.g. for job activation).'],
             ['variable' => 'CAMUNDA_SDK_LOG_LEVEL', 'default' => 'warn', 'description' => 'SDK log level (`error`, `warn`, `info`, `debug`).'],
@@ -117,8 +120,10 @@ final class ConfigResolver
         $basicUser = self::value($merged, 'CAMUNDA_BASIC_AUTH_USERNAME');
         $basicPass = self::value($merged, 'CAMUNDA_BASIC_AUTH_PASSWORD');
 
-        $strategy = self::resolveStrategy($merged, $clientId, $clientSecret, $basicUser, $basicPass);
-        self::validateStrategy($strategy, $clientId, $clientSecret, $basicUser, $basicPass);
+        $bearerToken = self::value($merged, 'CAMUNDA_BEARER_TOKEN');
+
+        $strategy = self::resolveStrategy($merged, $clientId, $clientSecret, $basicUser, $basicPass, $bearerToken);
+        self::validateStrategy($strategy, $clientId, $clientSecret, $basicUser, $basicPass, $bearerToken);
 
         return new CamundaConfiguration(
             restAddress: $restAddress,
@@ -144,6 +149,7 @@ final class ConfigResolver
             httpRetryMaxDelayMs: self::intValue($merged, 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 2000),
             jobCommandRetryUnfencedFailAndError: self::resolveUnfenced($merged),
             jobCommandRetryLeaseMarginMs: self::resolveLeaseMargin($merged),
+            bearerToken: $bearerToken,
         );
     }
 
@@ -218,7 +224,7 @@ final class ConfigResolver
 
     /**
      * @param array<string, string> $merged
-     * @return 'NONE'|'OAUTH'|'BASIC'
+     * @return 'NONE'|'OAUTH'|'BASIC'|'BEARER'
      */
     private static function resolveStrategy(
         array $merged,
@@ -226,15 +232,16 @@ final class ConfigResolver
         ?string $clientSecret,
         ?string $basicUser,
         ?string $basicPass,
+        ?string $bearerToken,
     ): string {
         $explicit = strtoupper(trim($merged['CAMUNDA_AUTH_STRATEGY'] ?? ''));
         if ($explicit !== '') {
-            if (!in_array($explicit, ['NONE', 'OAUTH', 'BASIC'], true)) {
+            if (!in_array($explicit, ['NONE', 'OAUTH', 'BASIC', 'BEARER'], true)) {
                 throw new ConfigurationException(
-                    "CAMUNDA_AUTH_STRATEGY must be one of NONE, OAUTH, BASIC (got \"$explicit\")."
+                    "CAMUNDA_AUTH_STRATEGY must be one of NONE, OAUTH, BASIC, BEARER (got \"$explicit\")."
                 );
             }
-            /** @var 'NONE'|'OAUTH'|'BASIC' $explicit */
+            /** @var 'NONE'|'OAUTH'|'BASIC'|'BEARER' $explicit */
             return $explicit;
         }
 
@@ -254,6 +261,9 @@ final class ConfigResolver
         if ($hasBasic) {
             return 'BASIC';
         }
+        if ($bearerToken !== null) {
+            return 'BEARER';
+        }
         return 'NONE';
     }
 
@@ -263,6 +273,7 @@ final class ConfigResolver
         ?string $clientSecret,
         ?string $basicUser,
         ?string $basicPass,
+        ?string $bearerToken,
     ): void {
         if ($strategy === 'OAUTH' && ($clientId === null || $clientSecret === null)) {
             throw new ConfigurationException(
@@ -273,6 +284,11 @@ final class ConfigResolver
             throw new ConfigurationException(
                 'CAMUNDA_BASIC_AUTH_USERNAME and CAMUNDA_BASIC_AUTH_PASSWORD are required when '
                 . 'CAMUNDA_AUTH_STRATEGY=BASIC.'
+            );
+        }
+        if ($strategy === 'BEARER' && $bearerToken === null) {
+            throw new ConfigurationException(
+                'CAMUNDA_BEARER_TOKEN is required when CAMUNDA_AUTH_STRATEGY=BEARER.'
             );
         }
     }

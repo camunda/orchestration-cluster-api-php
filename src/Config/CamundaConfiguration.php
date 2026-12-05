@@ -23,7 +23,7 @@ final class CamundaConfiguration implements \JsonSerializable
     public const DEFAULT_TENANT_ID = '<default>';
 
     /**
-     * @param 'NONE'|'OAUTH'|'BASIC' $authStrategy
+     * @param 'NONE'|'OAUTH'|'BASIC'|'BEARER' $authStrategy
      * @param list<string> $tenantIds
      */
     public function __construct(
@@ -50,6 +50,7 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly int $httpRetryMaxDelayMs = 2000,
         public readonly UnfencedFailAndError $jobCommandRetryUnfencedFailAndError = UnfencedFailAndError::Off,
         public readonly int $jobCommandRetryLeaseMarginMs = 2000,
+        public readonly ?string $bearerToken = null,
     ) {
     }
 
@@ -89,6 +90,7 @@ final class CamundaConfiguration implements \JsonSerializable
             'httpRetryMaxDelayMs' => $this->httpRetryMaxDelayMs,
             'jobCommandRetryUnfencedFailAndError' => $this->jobCommandRetryUnfencedFailAndError->value,
             'jobCommandRetryLeaseMarginMs' => $this->jobCommandRetryLeaseMarginMs,
+            'bearerToken' => self::redact($this->bearerToken),
         ];
     }
 
