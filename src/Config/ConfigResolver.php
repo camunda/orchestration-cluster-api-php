@@ -261,7 +261,10 @@ final class ConfigResolver
         if ($hasBasic) {
             return 'BASIC';
         }
-        if ($bearerToken !== null) {
+        if ($bearerToken !== null
+            && $clientId === null && $clientSecret === null
+            && $basicUser === null && $basicPass === null
+        ) {
             return 'BEARER';
         }
         return 'NONE';

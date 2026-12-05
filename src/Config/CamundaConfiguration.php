@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration\Config;
 
+use Camunda\Orchestration\Exception\ConfigurationException;
+
 /**
  * Immutable, fully-resolved Camunda SDK configuration.
  *
@@ -52,6 +54,11 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly int $jobCommandRetryLeaseMarginMs = 2000,
         public readonly ?string $bearerToken = null,
     ) {
+        if ($authStrategy === 'BEARER' && ($bearerToken === null || trim($bearerToken) === '')) {
+            throw new ConfigurationException(
+                'CAMUNDA_BEARER_TOKEN is required when CAMUNDA_AUTH_STRATEGY=BEARER.'
+            );
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration\Tests\Acceptance\Runtime;
 
+use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Exception\ConfigurationException;
 use Camunda\Orchestration\Tests\Support\EnvironmentSandbox;
@@ -258,6 +259,41 @@ final class ConfigResolutionRulesTest extends TestCase
             'CAMUNDA_BASIC_AUTH_USERNAME' => 'demo',
             'CAMUNDA_BASIC_AUTH_PASSWORD' => 'pw',
         ])->authStrategy);
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function partialCredentialsWithBearer(): iterable
+    {
+        yield 'client id only' => [['CAMUNDA_CLIENT_ID' => 'id']];
+        yield 'client secret only' => [['CAMUNDA_CLIENT_SECRET' => 'secret']];
+        yield 'basic username only' => [['CAMUNDA_BASIC_AUTH_USERNAME' => 'demo']];
+        yield 'basic password only' => [['CAMUNDA_BASIC_AUTH_PASSWORD' => 'pw']];
+    }
+
+    /** @param array<string, string> $partial */
+    #[DataProvider('partialCredentialsWithBearer')]
+    public function testBearerIsNotAutoSelectedAlongsidePartialCredentials(array $partial): void
+    {
+        $config = ConfigResolver::resolve(environment: ['CAMUNDA_BEARER_TOKEN' => 'tok'] + $partial);
+
+        self::assertSame('NONE', $config->authStrategy);
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function missingBearerTokens(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty' => [''];
+        yield 'blank' => ['  '];
+    }
+
+    #[DataProvider('missingBearerTokens')]
+    public function testConfigurationConstructorRejectsBearerWithoutToken(?string $token): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('CAMUNDA_BEARER_TOKEN is required');
+
+        new CamundaConfiguration(restAddress: 'http://localhost:8080', authStrategy: 'BEARER', bearerToken: $token);
     }
 
     public function testBothCredentialFamiliesWithoutAStrategyAreAmbiguous(): void
