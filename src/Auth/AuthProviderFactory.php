@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Camunda\Orchestration\Auth;
 
 use Camunda\Orchestration\Config\CamundaConfiguration;
+use Camunda\Orchestration\Http\HttpClientFactory;
 use Http\Discovery\Psr17Factory;
-use Http\Discovery\Psr18ClientDiscovery;
 use Psr\Http\Client\ClientInterface;
 
 /**
@@ -16,7 +16,8 @@ final class AuthProviderFactory
 {
     /**
      * @param ClientInterface|null $tokenHttpClient Optional PSR-18 client for the OAuth token
-     *   exchange. Auto-discovered when omitted.
+     *   exchange. When omitted, a Guzzle client with the same mTLS and
+     *   custom-CA options as the REST client is built.
      */
     public static function fromConfiguration(
         CamundaConfiguration $config,
@@ -39,7 +40,7 @@ final class AuthProviderFactory
     ): OAuthClientCredentialsProvider {
         $psr17 = new Psr17Factory();
         return new OAuthClientCredentialsProvider(
-            httpClient: $tokenHttpClient ?? Psr18ClientDiscovery::find(),
+            httpClient: $tokenHttpClient ?? HttpClientFactory::createTokenClient($config),
             requestFactory: $psr17,
             streamFactory: $psr17,
             tokenUrl: $config->oauthUrl,

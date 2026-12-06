@@ -11,9 +11,13 @@ use Camunda\Orchestration\Auth\NoneAuthProvider;
 use Camunda\Orchestration\Auth\OAuthClientCredentialsProvider;
 use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\ConfigResolver;
+use Camunda\Orchestration\Http\HttpClientFactory;
 use Camunda\Orchestration\Tests\Support\QueueHttpClient;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 
 final class AuthProviderFactoryTest extends TestCase
 {
@@ -96,7 +100,7 @@ final class AuthProviderFactoryTest extends TestCase
         self::assertSame('zeebe.camunda.io', $form['audience']);
     }
 
-    public function testOAuthProviderDiscoversAPsr18ClientWhenNoneIsInjected(): void
+    public function testOAuthProviderBuildsATokenClientWhenNoneIsInjected(): void
     {
         $config = ConfigResolver::resolve(environment: [
             'CAMUNDA_CLIENT_ID' => 'c',
@@ -108,5 +112,79 @@ final class AuthProviderFactoryTest extends TestCase
             OAuthClientCredentialsProvider::class,
             AuthProviderFactory::fromConfiguration($config),
         );
+    }
+
+    private function mtlsConfig(): CamundaConfiguration
+    {
+        return ConfigResolver::resolve(environment: [
+            'CAMUNDA_CLIENT_ID' => 'c',
+            'CAMUNDA_CLIENT_SECRET' => 's',
+            'CAMUNDA_OAUTH_URL' => 'https://idp.example.test/token',
+            'CAMUNDA_MTLS_CERT_PATH' => '/certs/client.pem',
+            'CAMUNDA_MTLS_KEY_PATH' => '/certs/client.key',
+            'CAMUNDA_MTLS_CA_PATH' => '/certs/ca.pem',
+            'CAMUNDA_MTLS_KEY_PASSPHRASE' => 'pw',
+        ]);
+    }
+
+    public function testTokenRequestCarriesTheMtlsAndCustomCaOptions(): void
+    {
+        $seen = [];
+        $handler = static function (RequestInterface $request, array $options) use (&$seen) {
+            $seen = $options;
+            return Create::promiseFor(new Response(200, [], '{"access_token":"abc","expires_in":3600}'));
+        };
+        $config = $this->mtlsConfig();
+
+        $provider = AuthProviderFactory::fromConfiguration($config, HttpClientFactory::createTokenClient($config, $handler));
+
+        self::assertSame('Bearer abc', $provider->getHeaders()['Authorization']);
+        self::assertSame(['/certs/client.pem', 'pw'], $seen['cert'] ?? null);
+        self::assertSame(['/certs/client.key', 'pw'], $seen['ssl_key'] ?? null);
+        self::assertSame('/certs/ca.pem', $seen['verify'] ?? null);
+    }
+
+    public function testDefaultTokenClientUsesTheMtlsAndCustomCaOptions(): void
+    {
+        $provider = AuthProviderFactory::fromConfiguration($this->mtlsConfig());
+
+        $client = (new \ReflectionProperty(OAuthClientCredentialsProvider::class, 'httpClient'))->getValue($provider);
+        self::assertInstanceOf(GuzzleClient::class, $client);
+        $seen = [];
+        $handler = static function (RequestInterface $request, array $options) use (&$seen) {
+            $seen = $options;
+            return Create::promiseFor(new Response(200, [], '{"access_token":"abc"}'));
+        };
+        $client->send(new \GuzzleHttp\Psr7\Request('POST', 'https://idp.example.test/token'), ['handler' => $handler]);
+
+        self::assertSame(['/certs/client.pem', 'pw'], $seen['cert'] ?? null);
+        self::assertSame(['/certs/client.key', 'pw'], $seen['ssl_key'] ?? null);
+        self::assertSame('/certs/ca.pem', $seen['verify'] ?? null);
+    }
+
+    public function testForkedChildTokenClientUsesTheMtlsAndCustomCaOptions(): void
+    {
+        $child = \Camunda\Orchestration\CamundaClient::fromConfiguration($this->mtlsConfig())->forChildProcess();
+
+        $httpClient = (new \ReflectionProperty(\Camunda\Orchestration\CamundaClient::class, 'httpClientFactory'))->getValue($child);
+        self::assertIsCallable($httpClient);
+        $factoryRef = new \ReflectionFunction(\Closure::fromCallable($httpClient));
+        $vars = $factoryRef->getStaticVariables();
+        self::assertArrayHasKey('auth', $vars);
+        $method = new \ReflectionMethod(\Camunda\Orchestration\CamundaClient::class, 'childAuth');
+        $childAuth = $method->invoke(null, $this->mtlsConfig(), $vars['auth']);
+        self::assertInstanceOf(OAuthClientCredentialsProvider::class, $childAuth);
+        $client = (new \ReflectionProperty(OAuthClientCredentialsProvider::class, 'httpClient'))->getValue($childAuth);
+        self::assertInstanceOf(GuzzleClient::class, $client);
+        $seen = [];
+        $handler = static function (RequestInterface $request, array $options) use (&$seen) {
+            $seen = $options;
+            return Create::promiseFor(new Response(200, [], '{"access_token":"abc"}'));
+        };
+        $client->send(new \GuzzleHttp\Psr7\Request('POST', 'https://idp.example.test/token'), ['handler' => $handler]);
+
+        self::assertSame(['/certs/client.pem', 'pw'], $seen['cert'] ?? null);
+        self::assertSame(['/certs/client.key', 'pw'], $seen['ssl_key'] ?? null);
+        self::assertSame('/certs/ca.pem', $seen['verify'] ?? null);
     }
 }
