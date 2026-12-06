@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Camunda\Orchestration\Http;
+
+use Camunda\Orchestration\Config\CamundaConfiguration;
+
+/**
+ * Advisory check of user-supplied mTLS material against CNSA 1.0 key sizes (issue #229).
+ *
+ * Chrome stops trusting chains with an ECDSA P-256 CA key from 2027-03-15, and CNSA 1.0
+ * recommends ECDSA P-384 or RSA-3072 and up. When the client certificate, client key or CA
+ * bundle holds an EC P-256 key or an RSA key under 3072 bits, one E_USER_WARNING names the
+ * key type. It never rejects the material and never changes how TLS is negotiated: the SDK
+ * keeps connecting to every Camunda 8 cluster as before. Silenced by `CAMUNDA_SDK_LOG_LEVEL=error`.
+ *
+ * @internal
+ */
+final class TlsKeyStrengthCheck
+{
+    /** @var array<string, true> Files already reported in this process. */
+    private static array $warned = [];
+
+    /**
+     * Emits at most one warning per weak file per process.
+     */
+    public static function warnIfWeak(CamundaConfiguration $config): void
+    {
+        if (strtolower($config->logLevel) === 'error') {
+            return;
+        }
+        foreach (self::findings($config) as $path => $finding) {
+            if (isset(self::$warned[$path])) {
+                continue;
+            }
+            self::$warned[$path] = true;
+            trigger_error(sprintf(
+                'Camunda SDK: mTLS material %s contains %s. CNSA 1.0 recommends ECDSA P-384 or RSA-3072+ '
+                . '(Chrome distrusts P-256 CA keys from 2027-03-15). The connection is not affected.',
+                $path,
+                $finding,
+            ), \E_USER_WARNING);
+        }
+    }
+
+    /**
+     * The weak keys found, keyed by file path; the value names the key type.
+     *
+     * @return array<string, string>
+     */
+    public static function findings(CamundaConfiguration $config): array
+    {
+        if (!\function_exists('openssl_pkey_get_details')) {
+            return [];
+        }
+        $found = [];
+        foreach ([$config->mtlsCertPath, $config->mtlsCaPath] as $path) {
+            if ($path === null || !is_file($path) || !is_readable($path)) {
+                continue;
+            }
+            foreach (self::certificates((string) file_get_contents($path)) as $pem) {
+                $key = @openssl_pkey_get_public($pem);
+                $weak = $key === false ? null : self::weakness($key);
+                if ($weak !== null) {
+                    $found[$path] = $weak;
+                    break;
+                }
+            }
+        }
+        $keyPath = $config->mtlsKeyPath;
+        if ($keyPath !== null && is_file($keyPath) && is_readable($keyPath)) {
+            $key = @openssl_pkey_get_private((string) file_get_contents($keyPath), $config->mtlsKeyPassphrase);
+            $weak = $key === false ? null : self::weakness($key);
+            if ($weak !== null) {
+                $found[$keyPath] = $weak;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Resets the once-per-process memory. For tests.
+     */
+    public static function reset(): void
+    {
+        self::$warned = [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function certificates(string $contents): array
+    {
+        preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $contents, $m);
+
+        return $m[0];
+    }
+
+    private static function weakness(\OpenSSLAsymmetricKey $key): ?string
+    {
+        $details = openssl_pkey_get_details($key);
+        if ($details === false) {
+            return null;
+        }
+        $type = $details['type'] ?? null;
+        $bits = $details['bits'] ?? 0;
+        if ($type === \OPENSSL_KEYTYPE_RSA && \is_int($bits) && $bits < 3072) {
+            return sprintf('an RSA-%d key', $bits);
+        }
+        if ($type === \OPENSSL_KEYTYPE_EC) {
+            $ec = $details['ec'] ?? null;
+            $curve = \is_array($ec) ? ($ec['curve_name'] ?? null) : null;
+            if (\in_array($curve, ['prime256v1', 'secp256r1'], true)) {
+                return 'an EC P-256 key';
+            }
+        }
+
+        return null;
+    }
+}

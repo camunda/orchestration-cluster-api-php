@@ -95,9 +95,9 @@ final class ConfigResolver
             ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 'default' => '2000', 'description' => 'Maximum delay cap in milliseconds for HTTP retry backoff.'],
             ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED', 'default' => 'off', 'description' => 'Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it.'],
             ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 'default' => '2000', 'description' => 'Safety margin in milliseconds before the job deadline at which `within-lease` retries stop.'],
-            ['variable' => 'CAMUNDA_MTLS_CERT_PATH', 'default' => '', 'description' => 'Path to the client certificate for mutual TLS.'],
-            ['variable' => 'CAMUNDA_MTLS_KEY_PATH', 'default' => '', 'description' => 'Path to the client private key for mutual TLS.'],
-            ['variable' => 'CAMUNDA_MTLS_CA_PATH', 'default' => '', 'description' => 'Path to the CA bundle used to verify the server certificate.'],
+            ['variable' => 'CAMUNDA_MTLS_CERT_PATH', 'default' => '', 'description' => 'Path to the client certificate for mutual TLS. Use ECDSA P-384 or RSA-3072+ keys (CNSA 1.0); P-256 or RSA under 3072 bits logs a warning but still connects.'],
+            ['variable' => 'CAMUNDA_MTLS_KEY_PATH', 'default' => '', 'description' => 'Path to the client private key for mutual TLS. Use ECDSA P-384 or RSA-3072+ (CNSA 1.0).'],
+            ['variable' => 'CAMUNDA_MTLS_CA_PATH', 'default' => '', 'description' => 'Path to the CA bundle used to verify the server certificate. For a private CA use ECDSA P-384 or RSA-3072+ (Chrome distrusts P-256 CA keys from 2027-03-15); the SDK still accepts any chain.'],
             ['variable' => 'CAMUNDA_MTLS_KEY_PASSPHRASE', 'default' => '', 'description' => 'Passphrase protecting the mTLS client key, if any.'],
             ['variable' => 'CAMUNDA_LOAD_ENVFILE', 'default' => '', 'description' => 'Load configuration from a `.env` file. Set to `true` or a file path.'],
         ];
