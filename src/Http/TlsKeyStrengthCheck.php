@@ -40,10 +40,13 @@ final class TlsKeyStrengthCheck
             return;
         }
         foreach ($findings as $path => $finding) {
-            if (isset(self::$warned[$path])) {
+            // Key on the canonical path so aliases (`./`, `..`, symlinks) of one file warn once.
+            $real = realpath($path);
+            $id = $real === false ? $path : $real;
+            if (isset(self::$warned[$id])) {
                 continue;
             }
-            self::$warned[$path] = true;
+            self::$warned[$id] = true;
             try {
                 trigger_error(sprintf(
                     'Camunda SDK: mTLS material %s contains %s. CNSA 1.0 recommends ECDSA P-384 or RSA-3072+ '

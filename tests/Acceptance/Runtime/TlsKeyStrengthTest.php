@@ -86,6 +86,32 @@ final class TlsKeyStrengthTest extends TestCase
         }
     }
 
+    public function testPathAliasesOfOneFileWarnOnce(): void
+    {
+        $pair = $this->issue('client', 'prime256v1', 0);
+        $dotted = \dirname($pair['cert']) . '/./' . basename($pair['cert']);
+        $link = $this->dir . '/link.crt';
+        $aliases = [$pair['cert'], $dotted];
+        if (@symlink($pair['cert'], $link)) {
+            $aliases[] = $link;
+        }
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        });
+        try {
+            foreach ($aliases as $alias) {
+                TlsKeyStrengthCheck::warnIfWeak(new CamundaConfiguration(restAddress: 'https://localhost', authStrategy: 'NONE', mtlsCertPath: $alias));
+            }
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertCount(1, $warnings);
+    }
+
     public function testThrowingWarningHandlerDoesNotAbortConstruction(): void
     {
         $pair = $this->issue('client', 'prime256v1', 0);
