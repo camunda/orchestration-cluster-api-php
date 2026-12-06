@@ -28,6 +28,7 @@ final class AuthProviderFactory
                 (string) $config->basicAuthUsername,
                 (string) $config->basicAuthPassword,
             ),
+            'BEARER' => new BearerAuthProvider((string) $config->bearerToken),
             'OAUTH' => self::oauth($config, $tokenHttpClient),
             default => new NoneAuthProvider(),
         };

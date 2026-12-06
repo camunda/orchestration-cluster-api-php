@@ -91,7 +91,7 @@ function readme_semantic_types(): void
 function readme_zero_config(): void
 {
     // Reads CAMUNDA_REST_ADDRESS and auto-detects the auth strategy from the
-    // ambient environment (NONE / BASIC / OAUTH).
+    // ambient environment (NONE / BASIC / OAUTH / BEARER).
     $client = CamundaClient::fromEnvironment();
 }
 // endregion ReadmeZeroConfig
@@ -120,6 +120,19 @@ function readme_basic_auth(): void
     ]);
 }
 // endregion ReadmeBasicAuth
+
+// region ReadmeBearerAuth
+function readme_bearer_auth(): void
+{
+    // Remote Nano (>= 0.16.0) started with NANOBPM_API_TOKEN=<token>: send the same
+    // token as a static bearer token. Setting only CAMUNDA_BEARER_TOKEN also selects BEARER.
+    $client = CamundaClient::fromEnvironment([
+        'CAMUNDA_REST_ADDRESS' => 'https://nano.example.com:8080',
+        'CAMUNDA_AUTH_STRATEGY' => 'BEARER',
+        'CAMUNDA_BEARER_TOKEN' => 'my-nano-api-token',
+    ]);
+}
+// endregion ReadmeBearerAuth
 
 // region ReadmeEnvFileClient
 function env_file_client(): CamundaClient

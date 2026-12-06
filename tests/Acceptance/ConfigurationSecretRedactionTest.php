@@ -28,6 +28,7 @@ final class ConfigurationSecretRedactionTest extends TestCase
     private const CLIENT_SECRET = 'sentinel-client-secret-a1';
     private const BASIC_PASSWORD = 'sentinel-basic-password-b2';
     private const MTLS_PASSPHRASE = 'sentinel-mtls-passphrase-c3';
+    private const BEARER_TOKEN = 'sentinel-bearer-token-d4';
 
     /**
      * @return iterable<string, array{string}>
@@ -37,6 +38,7 @@ final class ConfigurationSecretRedactionTest extends TestCase
         yield 'client secret' => [self::CLIENT_SECRET];
         yield 'basic auth password' => [self::BASIC_PASSWORD];
         yield 'mtls key passphrase' => [self::MTLS_PASSPHRASE];
+        yield 'bearer token' => [self::BEARER_TOKEN];
     }
 
     #[DataProvider('credentials')]
@@ -147,6 +149,7 @@ final class ConfigurationSecretRedactionTest extends TestCase
         self::assertSame('***', $debug['clientSecret']);
         self::assertSame('***', $debug['basicAuthPassword']);
         self::assertSame('***', $debug['mtlsKeyPassphrase']);
+        self::assertSame('***', $debug['bearerToken']);
     }
 
     public function testUnsetCredentialsStayNullSoAMissingValueIsStillVisible(): void
@@ -159,6 +162,7 @@ final class ConfigurationSecretRedactionTest extends TestCase
         self::assertNull($debug['clientSecret']);
         self::assertNull($debug['basicAuthPassword']);
         self::assertNull($debug['mtlsKeyPassphrase']);
+        self::assertNull($debug['bearerToken']);
     }
 
     public function testNonSecretFieldsStayVisibleForDebugging(): void
@@ -246,6 +250,7 @@ final class ConfigurationSecretRedactionTest extends TestCase
             mtlsCertPath: '/etc/camunda/client.pem',
             mtlsKeyPath: '/etc/camunda/client.key',
             mtlsKeyPassphrase: self::MTLS_PASSPHRASE,
+            bearerToken: self::BEARER_TOKEN,
         );
     }
 
