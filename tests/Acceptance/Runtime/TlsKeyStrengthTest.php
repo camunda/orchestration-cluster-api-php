@@ -86,6 +86,27 @@ final class TlsKeyStrengthTest extends TestCase
         }
     }
 
+    public function testThrowingWarningHandlerDoesNotAbortConstruction(): void
+    {
+        $pair = $this->issue('client', 'prime256v1', 0);
+        $config = new CamundaConfiguration(restAddress: 'https://localhost', authStrategy: 'NONE', mtlsCertPath: $pair['cert'], mtlsKeyPath: $pair['key']);
+
+        $calls = 0;
+        set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$calls): bool {
+            ++$calls;
+            throw new \ErrorException($message, 0, $level, $file, $line);
+        });
+        try {
+            HttpClientFactory::create($config, new NoneAuthProvider());
+            TlsKeyStrengthCheck::reset();
+            HttpClientFactory::createTokenClient($config);
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame(4, $calls);
+    }
+
     public function testLogLevelErrorSilencesTheWarning(): void
     {
         $pair = $this->issue('client', 'prime256v1', 0);

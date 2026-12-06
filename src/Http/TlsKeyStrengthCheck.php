@@ -24,23 +24,36 @@ final class TlsKeyStrengthCheck
 
     /**
      * Emits at most one warning per weak file per process.
+     *
+     * Never throws: an application error handler that turns warnings into exceptions
+     * (e.g. ErrorException) must not abort client construction, so anything raised
+     * while inspecting or reporting is contained.
      */
     public static function warnIfWeak(CamundaConfiguration $config): void
     {
         if (strtolower($config->logLevel) === 'error') {
             return;
         }
-        foreach (self::findings($config) as $path => $finding) {
+        try {
+            $findings = self::findings($config);
+        } catch (\Throwable) {
+            return;
+        }
+        foreach ($findings as $path => $finding) {
             if (isset(self::$warned[$path])) {
                 continue;
             }
             self::$warned[$path] = true;
-            trigger_error(sprintf(
-                'Camunda SDK: mTLS material %s contains %s. CNSA 1.0 recommends ECDSA P-384 or RSA-3072+ '
+            try {
+                trigger_error(sprintf(
+                    'Camunda SDK: mTLS material %s contains %s. CNSA 1.0 recommends ECDSA P-384 or RSA-3072+ '
                 . '(Chrome distrusts P-256 CA keys from 2027-03-15). The connection is not affected.',
-                $path,
-                $finding,
-            ), \E_USER_WARNING);
+                    $path,
+                    $finding,
+                ), \E_USER_WARNING);
+            } catch (\Throwable) {
+                // Advisory only: a throwing warning handler must not break the client.
+            }
         }
     }
 
