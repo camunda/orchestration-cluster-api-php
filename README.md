@@ -364,6 +364,8 @@ What you can rely on:
 - If your handler already completed the job, failed it, or raised a BPMN error before throwing, the worker leaves that terminal action alone and sends nothing further.
 - Auto-completion is skipped for a job whose handler threw.
 
+**Behaviour change:** the worker never sends an automatic terminal command for a job your handler already completed, failed, or raised a BPMN error for — whether through `$action` or a direct client call such as `client()->completeJob(...)`, and even when that command's outcome is unknown. A handler that calls `fail()` or `error()` and then returns normally is no longer auto-completed, and one that calls `fail()` and then throws gets no second `failJob`. The skip is logged at debug level on the worker's logger.
+
 To choose the retry count, the back-off, or the message yourself, catch the error inside your handler and call `$action->fail(...)` explicitly.
 
 Note that a transport error raised while reporting the failure — for example broker backpressure on the fail call itself — still surfaces to the caller of `run()` or `pollOnce()`, exactly as a failing auto-completion does. The same holds when your handler calls `$action->complete()`, `fail()` or `error()` itself and that request fails: the worker surfaces the error rather than replacing the terminal action you asked for with one of its own.
