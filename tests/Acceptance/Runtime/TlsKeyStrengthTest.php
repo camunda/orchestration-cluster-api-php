@@ -112,6 +112,28 @@ final class TlsKeyStrengthTest extends TestCase
         self::assertCount(1, $warnings);
     }
 
+    public function testNumericFilenameStillWarns(): void
+    {
+        $pair = $this->issue('client', 'prime256v1', 0);
+        $cwd = (string) getcwd();
+        copy($pair['cert'], $this->dir . '/123');
+        chdir($this->dir);
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+            return true;
+        });
+        try {
+            TlsKeyStrengthCheck::warnIfWeak(new CamundaConfiguration(restAddress: 'https://localhost', authStrategy: 'NONE', mtlsCertPath: '123'));
+        } finally {
+            restore_error_handler();
+            chdir($cwd);
+        }
+
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString('mTLS material 123 ', $warnings[0]);
+    }
+
     public function testThrowingWarningHandlerDoesNotAbortConstruction(): void
     {
         $pair = $this->issue('client', 'prime256v1', 0);

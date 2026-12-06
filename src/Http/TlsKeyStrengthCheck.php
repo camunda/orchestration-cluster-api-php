@@ -40,6 +40,8 @@ final class TlsKeyStrengthCheck
             return;
         }
         foreach ($findings as $path => $finding) {
+            // PHP turns numeric-string keys (a file named `123`) into ints; restore the string.
+            $path = (string) $path;
             // Key on the canonical path so aliases (`./`, `..`, symlinks) of one file warn once.
             $real = realpath($path);
             $id = $real === false ? $path : $real;
