@@ -134,6 +134,25 @@ final class TlsKeyStrengthTest extends TestCase
         self::assertStringContainsString('mTLS material 123 ', $warnings[0]);
     }
 
+    public function testTrustedCertificateBlockIsScanned(): void
+    {
+        $pair = $this->issue('ca', 'prime256v1', 0);
+        $trusted = $this->dir . '/trusted.pem';
+        $cmd = sprintf(
+            '%s x509 -in %s -trustout -addtrust serverAuth -out %s 2>&1',
+            escapeshellarg(self::opensslBinary()),
+            escapeshellarg($pair['cert']),
+            escapeshellarg($trusted),
+        );
+        exec($cmd, $out, $code);
+        self::assertSame(0, $code, implode("\n", $out));
+        self::assertStringContainsString('BEGIN TRUSTED CERTIFICATE', (string) file_get_contents($trusted));
+
+        $findings = TlsKeyStrengthCheck::findings(new CamundaConfiguration(restAddress: 'https://localhost', authStrategy: 'NONE', mtlsCaPath: $trusted));
+
+        self::assertSame([$trusted => 'an EC P-256 key'], $findings);
+    }
+
     public function testThrowingWarningHandlerDoesNotAbortConstruction(): void
     {
         $pair = $this->issue('client', 'prime256v1', 0);

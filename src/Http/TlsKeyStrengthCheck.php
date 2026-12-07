@@ -111,9 +111,15 @@ final class TlsKeyStrengthCheck
      */
     private static function certificates(string $contents): array
     {
-        preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $contents, $m);
+        // OpenSSL "TRUSTED CERTIFICATE" blocks (trust anchors with auxiliary trust
+        // settings) start with the plain X.509 DER, so relabelling them lets
+        // openssl_x509_read() parse the certificate and its key.
+        preg_match_all('/-----BEGIN (TRUSTED |)CERTIFICATE-----.+?-----END \\1CERTIFICATE-----/s', $contents, $m);
 
-        return $m[0];
+        return array_map(
+            static fn (string $pem): string => str_replace(' TRUSTED CERTIFICATE-----', ' CERTIFICATE-----', $pem),
+            $m[0],
+        );
     }
 
     private static function weakness(\OpenSSLAsymmetricKey $key): ?string
