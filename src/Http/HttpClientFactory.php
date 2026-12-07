@@ -76,6 +76,10 @@ final class HttpClientFactory
      */
     private static function tlsOptions(CamundaConfiguration $config): array
     {
+        // Advisory only: warns about P-256 / RSA < 3072 material, never rejects it and
+        // never restricts what TLS negotiates.
+        TlsKeyStrengthCheck::warnIfWeak($config);
+
         $options = [];
         if ($config->mtlsCertPath !== null) {
             $options['cert'] = $config->mtlsKeyPassphrase !== null

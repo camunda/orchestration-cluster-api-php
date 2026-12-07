@@ -244,6 +244,17 @@ function mtls_client(): CamundaClient
 }
 ```
 
+#### Key strength (CNSA 1.0)
+
+For mTLS client keys and private CAs, use **ECDSA P-384 or RSA-3072 and up** (CNSA 1.0).
+Chrome stops trusting TLS chains with an ECDSA P-256 CA key from 2027-03-15, so treat
+P-256 as deprecated. When the configured client certificate, client key or CA bundle
+holds an EC P-256 key or an RSA key under 3072 bits, the SDK raises one `E_USER_WARNING`
+naming the key type (silenced by `CAMUNDA_SDK_LOG_LEVEL=error`). It never rejects the
+material: the SDK keeps connecting to every Camunda 8 cluster, whatever chain the server
+presents, P-256 included. It also deliberately does not pin TLS groups, so the hybrid
+post-quantum key exchange `X25519MLKEM768` is negotiated when available (see below).
+
 ### Post-quantum TLS
 
 The SDK does not configure TLS groups, curves, cipher suites or protocol versions. Guzzle
@@ -410,9 +421,9 @@ Do not pass a configuration or client object to either, and keep their output ou
 | `CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS` | `2000` | Maximum delay cap in milliseconds for HTTP retry backoff. |
 | `CAMUNDA_JOB_COMMAND_RETRY_UNFENCED` | `off` | Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it. |
 | `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS` | `2000` | Safety margin in milliseconds before the job deadline at which `within-lease` retries stop. |
-| `CAMUNDA_MTLS_CERT_PATH` | — | Path to the client certificate for mutual TLS. |
-| `CAMUNDA_MTLS_KEY_PATH` | — | Path to the client private key for mutual TLS. |
-| `CAMUNDA_MTLS_CA_PATH` | — | Path to the CA bundle used to verify the server certificate. |
+| `CAMUNDA_MTLS_CERT_PATH` | — | Path to the client certificate for mutual TLS. Use ECDSA P-384 or RSA-3072+ keys (CNSA 1.0); P-256 or RSA under 3072 bits logs a warning but still connects. |
+| `CAMUNDA_MTLS_KEY_PATH` | — | Path to the client private key for mutual TLS. Use ECDSA P-384 or RSA-3072+ (CNSA 1.0). |
+| `CAMUNDA_MTLS_CA_PATH` | — | Path to the CA bundle used to verify the server certificate. For a private CA use ECDSA P-384 or RSA-3072+ (Chrome distrusts P-256 CA keys from 2027-03-15); the SDK still accepts any chain. |
 | `CAMUNDA_MTLS_KEY_PASSPHRASE` | — | Passphrase protecting the mTLS client key, if any. |
 | `CAMUNDA_LOAD_ENVFILE` | — | Load configuration from a `.env` file. Set to `true` or a file path. |
 
