@@ -230,24 +230,12 @@ final class JobActionClient
 
             return $request;
         }
-        if (!$request->isFieldSet('jobLeaseToken') && !$request->isNullableSetToNull('jobLeaseToken')) {
-            return $request;
-        }
-        // Rebuild without the token: the generated setter would record an explicit null.
-        $copy = new ($request::class)();
-        foreach ($request::openAPITypes() as $property => $_type) {
-            if ($property === 'jobLeaseToken') {
-                continue;
-            }
-            if (!$request->isFieldSet($property) && !$request->isNullableSetToNull($property)) {
-                continue;
-            }
-            $getter = $request::getters()[$property];
-            $setter = $request::setters()[$property];
-            $copy->{$setter}($request->{$getter}());
-        }
+        // Remove the token through ArrayAccess: offsetUnset clears the value, the
+        // field-set flag and any nullable-set-to-null flag, and leaves every other field
+        // (including constructor-supplied nulls) exactly as the caller built it.
+        unset($request['jobLeaseToken']);
 
-        return $copy;
+        return $request;
     }
 
     public function wasHandled(): bool

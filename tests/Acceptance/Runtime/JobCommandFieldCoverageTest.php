@@ -153,6 +153,16 @@ final class JobCommandFieldCoverageTest extends TestCase
         yield 'errorWith' => [static function (ActivatedJobResult $job, JobActionClient $a) use ($stale): void {
             $a->errorWith((new JobErrorRequest())->setErrorCode('E')->setJobLeaseToken($stale));
         }];
+        // Constructor-null optional fields must not be routed through throwing setters.
+        yield 'complete return value, constructor nulls' => [static function (): JobCompletionRequest {
+            return new JobCompletionRequest(['variables' => ['a' => 1], 'result' => null, 'jobLeaseToken' => null]);
+        }];
+        yield 'completeWith, constructor nulls' => [static function (ActivatedJobResult $job, JobActionClient $a): void {
+            $a->completeWith(new JobCompletionRequest(['result' => null, 'variables' => null, 'jobLeaseToken' => null]));
+        }];
+        yield 'failWith, constructor nulls' => [static function (ActivatedJobResult $job, JobActionClient $a) use ($stale): void {
+            $a->failWith(new JobFailRequest(['retries' => 1, 'errorMessage' => null, 'variables' => null, 'jobLeaseToken' => $stale]));
+        }];
     }
 
     /** Invalid UTF-8 in a typed exception message must not abort the batch. */
