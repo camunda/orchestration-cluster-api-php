@@ -1,3 +1,10 @@
+# [11.0.0-alpha.12](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.11...v11.0.0-alpha.12) (2026-12-07)
+
+
+### Bug Fixes
+
+* **worker:** carry every job command field through handler surfaces ([#234](https://github.com/camunda/orchestration-cluster-api-php/issues/234)) ([7016287](https://github.com/camunda/orchestration-cluster-api-php/commit/7016287750d15d4cedd9a983a2bb5e49398cb7e4)), closes [#233](https://github.com/camunda/orchestration-cluster-api-php/issues/233) [#233](https://github.com/camunda/orchestration-cluster-api-php/issues/233) [#233](https://github.com/camunda/orchestration-cluster-api-php/issues/233)
+
 # [11.0.0-alpha.11](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.10...v11.0.0-alpha.11) (2026-12-07)
 
 
