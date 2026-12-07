@@ -10,9 +10,12 @@ use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\Api\Model\JobCompletionRequest;
 use Camunda\Orchestration\Api\Model\JobErrorRequest;
 use Camunda\Orchestration\Api\Model\JobFailRequest;
+use Camunda\Orchestration\Api\Model\JobResultAdHocSubProcess;
+use Camunda\Orchestration\Api\Model\JobResultUserTask;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Exception\RetryExhaustedException;
 use Camunda\Orchestration\Http\JobCommandRetryScope;
+use Camunda\Orchestration\Semantic\BusinessId;
 
 /**
  * The action surface handed to a job handler: complete, fail, or raise a BPMN error
@@ -114,19 +117,37 @@ final class JobActionClient
     }
 
     /**
-     * Successfully complete the job, optionally setting process variables.
+     * Successfully complete the job, optionally setting process variables, a job result
+     * (user task or ad-hoc sub-process listener outcome) and a business id.
      *
      * @param array<string, mixed> $variables
      */
-    public function complete(array $variables = []): void
-    {
+    public function complete(
+        array $variables = [],
+        JobResultUserTask|JobResultAdHocSubProcess|null $result = null,
+        BusinessId|string|null $businessId = null,
+    ): void {
         $request = new JobCompletionRequest();
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        if ($this->job->getJobLeaseToken() !== null) {
-            $request->setJobLeaseToken($this->job->getJobLeaseToken());
+        if ($result !== null) {
+            $request->setResult($result);
         }
+        if ($businessId !== null) {
+            $request->setBusinessId(\is_string($businessId) ? new BusinessId($businessId) : $businessId);
+        }
+        $this->completeWith($request);
+    }
+
+    /**
+     * Complete the job with a fully populated generated request. Every field the request
+     * carries is sent; only the `jobLeaseToken` is set by the runtime (from the job).
+     */
+    public function completeWith(JobCompletionRequest $request): void
+    {
+        $request = clone $request;
+        $this->injectLeaseToken($request);
         $this->send('completeJob', fn () => $this->jobApi->completeJob($this->jobKey(), $request));
     }
 
@@ -148,9 +169,17 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        if ($this->job->getJobLeaseToken() !== null) {
-            $request->setJobLeaseToken($this->job->getJobLeaseToken());
-        }
+        $this->failWith($request);
+    }
+
+    /**
+     * Fail the job with a fully populated generated request. Every field the request
+     * carries is sent; only the `jobLeaseToken` is set by the runtime (from the job).
+     */
+    public function failWith(JobFailRequest $request): void
+    {
+        $request = clone $request;
+        $this->injectLeaseToken($request);
         $this->send('failJob', fn () => $this->jobApi->failJob($this->jobKey(), $request));
     }
 
@@ -169,10 +198,26 @@ final class JobActionClient
         if ($variables !== []) {
             $request->setVariables($variables);
         }
-        if ($this->job->getJobLeaseToken() !== null) {
-            $request->setJobLeaseToken($this->job->getJobLeaseToken());
-        }
+        $this->errorWith($request);
+    }
+
+    /**
+     * Raise a BPMN error with a fully populated generated request. Every field the request
+     * carries is sent; only the `jobLeaseToken` is set by the runtime (from the job).
+     */
+    public function errorWith(JobErrorRequest $request): void
+    {
+        $request = clone $request;
+        $this->injectLeaseToken($request);
         $this->send('throwError', fn () => $this->jobApi->throwJobError($this->jobKey(), $request));
+    }
+
+    private function injectLeaseToken(JobCompletionRequest|JobFailRequest|JobErrorRequest $request): void
+    {
+        $token = $this->job->getJobLeaseToken();
+        if ($token !== null) {
+            $request->setJobLeaseToken($token);
+        }
     }
 
     public function wasHandled(): bool

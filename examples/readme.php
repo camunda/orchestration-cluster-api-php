@@ -13,6 +13,8 @@ namespace Camunda\Orchestration\Examples;
 
 use Camunda\Orchestration\Api\Api\ProcessInstanceApi;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
+use Camunda\Orchestration\Api\Model\JobKindEnum;
+use Camunda\Orchestration\Api\Model\JobResultUserTask;
 use Camunda\Orchestration\Api\Model\ProcessDefinitionSearchQueryResult;
 use Camunda\Orchestration\Api\Model\ProcessInstanceCreationInstructionById;
 use Camunda\Orchestration\Api\Model\TopologyResponse;
@@ -25,6 +27,8 @@ use Camunda\Orchestration\Http\AuthMiddleware;
 use Camunda\Orchestration\Http\RetryMiddleware;
 use Camunda\Orchestration\Semantic\ProcessDefinitionId;
 use Camunda\Orchestration\Worker\JobActionClient;
+use Camunda\Orchestration\Worker\JobBpmnErrorException;
+use Camunda\Orchestration\Worker\JobFailureException;
 use Camunda\Orchestration\Worker\JobHandler;
 use Camunda\Orchestration\Worker\JobWorkerOptions;
 use GuzzleHttp\Client as GuzzleClient;
@@ -248,6 +252,37 @@ function readme_job_worker(): void
     });
 }
 // endregion ReadmeJobWorker
+
+// region ReadmeJobOutcomeOptions
+function readme_job_outcome_options(CamundaClient $client): void
+{
+    $worker = $client->createJobWorker(new JobWorkerOptions(type: 'payment-processing'));
+
+    $worker->run(function (ActivatedJobResult $job, JobActionClient $action): ?array {
+        $variables = $job->getVariables();
+        if (!isset($variables['paymentId'])) {
+            // Raise a BPMN error, with variables for the catching event's scope.
+            throw new JobBpmnErrorException('MISSING_PAYMENT_ID', 'No payment id.', ['reason' => 'missing']);
+        }
+        if (($variables['gatewayDown'] ?? false) === true) {
+            // Fail with explicit retries, back-off and variables.
+            throw new JobFailureException('Payment gateway down.', retries: 3, retryBackOffMs: 10_000, variables: ['attempted' => true]);
+        }
+        if ($job->getKind() === JobKindEnum::TASK_LISTENER) {
+            // Complete with a job result and a business id.
+            $action->complete(
+                variables: ['reviewed' => true],
+                result: (new JobResultUserTask())->setType('userTask')->setDenied(true)->setDeniedReason('Missing data'),
+                businessId: 'order-42',
+            );
+
+            return null;
+        }
+
+        return ['paymentStatus' => 'approved'];
+    });
+}
+// endregion ReadmeJobOutcomeOptions
 
 // region ReadmeObjectJobHandler
 final class PaymentJobHandler implements JobHandler
