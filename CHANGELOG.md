@@ -1,3 +1,12 @@
+# [11.0.0-alpha.13](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.12...v11.0.0-alpha.13) (2026-12-07)
+
+
+### Bug Fixes
+
+* keep absent nullable keys absent when deserializing models ([#240](https://github.com/camunda/orchestration-cluster-api-php/issues/240)) ([bfac1ea](https://github.com/camunda/orchestration-cluster-api-php/commit/bfac1ea5a514a0055645483f8bb119b4c36d0b67)), closes [#238](https://github.com/camunda/orchestration-cluster-api-php/issues/238)
+* keep millisecond precision when serializing date-time values ([#239](https://github.com/camunda/orchestration-cluster-api-php/issues/239)) ([c732759](https://github.com/camunda/orchestration-cluster-api-php/commit/c732759383f4bddc725416a19ec0bfe87ab94697)), closes [#235](https://github.com/camunda/orchestration-cluster-api-php/issues/235)
+* send createDocuments files as repeated multipart parts ([#241](https://github.com/camunda/orchestration-cluster-api-php/issues/241)) ([eb34d21](https://github.com/camunda/orchestration-cluster-api-php/commit/eb34d21f22a298837022f1bff2e25636595a9ff4)), closes [#237](https://github.com/camunda/orchestration-cluster-api-php/issues/237)
+
 # [11.0.0-alpha.12](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.11...v11.0.0-alpha.12) (2026-12-07)
 
 
