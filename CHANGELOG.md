@@ -1,3 +1,17 @@
+# [11.0.0-alpha.11](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.10...v11.0.0-alpha.11) (2026-12-07)
+
+
+### Bug Fixes
+
+* **auth:** apply mTLS and custom-CA options to the OAuth token client ([#224](https://github.com/camunda/orchestration-cluster-api-php/issues/224)) ([983405b](https://github.com/camunda/orchestration-cluster-api-php/commit/983405bf94672c530b866fce20dee937002607cc)), closes [#222](https://github.com/camunda/orchestration-cluster-api-php/issues/222) [#222](https://github.com/camunda/orchestration-cluster-api-php/issues/222)
+
+
+### Features
+
+* **auth:** static bearer token strategy (CAMUNDA_AUTH_STRATEGY=BEARER) ([#226](https://github.com/camunda/orchestration-cluster-api-php/issues/226)) ([9b27b2b](https://github.com/camunda/orchestration-cluster-api-php/commit/9b27b2b3347f35c25df91e035b91b1ae3e6f86d9)), closes [#225](https://github.com/camunda/orchestration-cluster-api-php/issues/225) [#225](https://github.com/camunda/orchestration-cluster-api-php/issues/225) [#225](https://github.com/camunda/orchestration-cluster-api-php/issues/225) [#225](https://github.com/camunda/orchestration-cluster-api-php/issues/225)
+* CNSA 1.0 mTLS key guidance and P-256 readiness ([#230](https://github.com/camunda/orchestration-cluster-api-php/issues/230)) ([c0d4fa2](https://github.com/camunda/orchestration-cluster-api-php/commit/c0d4fa2c313b78a7fd8778cdc781151141cb36ed)), closes [#229](https://github.com/camunda/orchestration-cluster-api-php/issues/229) [#229](https://github.com/camunda/orchestration-cluster-api-php/issues/229)
+* post-quantum TLS readiness docs and pinning guard ([#223](https://github.com/camunda/orchestration-cluster-api-php/issues/223)) ([8c2c53a](https://github.com/camunda/orchestration-cluster-api-php/commit/8c2c53ae89d0bc22e6fda308e6c9d4c83e0438e6)), closes [#221](https://github.com/camunda/orchestration-cluster-api-php/issues/221) [#221](https://github.com/camunda/orchestration-cluster-api-php/issues/221) [#221](https://github.com/camunda/orchestration-cluster-api-php/issues/221)
+
 # [11.0.0-alpha.10](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.9...v11.0.0-alpha.10) (2026-11-30)
 
 
