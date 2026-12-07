@@ -34,7 +34,7 @@ class JobBpmnErrorException extends \RuntimeException
         $request = new JobErrorRequest();
         $request->setErrorCode($this->errorCode);
         if ($this->getMessage() !== '') {
-            $request->setErrorMessage($this->getMessage());
+            $request->setErrorMessage(mb_convert_encoding($this->getMessage(), 'UTF-8', 'UTF-8'));
         }
         if ($this->variables !== []) {
             $request->setVariables($this->variables);

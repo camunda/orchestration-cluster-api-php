@@ -6,8 +6,11 @@ namespace Camunda\Orchestration\Tests\Acceptance\Runtime;
 
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\Api\Model\JobCompletionRequest;
+use Camunda\Orchestration\Api\Model\JobErrorRequest;
+use Camunda\Orchestration\Api\Model\JobFailRequest;
 use Camunda\Orchestration\Api\Model\JobResultUserTask;
 use Camunda\Orchestration\Semantic\BusinessId;
+use Camunda\Orchestration\Semantic\JobLeaseToken;
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Tests\Support\RecordingGuzzle;
 use Camunda\Orchestration\Worker\JobActionClient;
@@ -112,6 +115,61 @@ final class JobCommandFieldCoverageTest extends TestCase
         });
 
         self::assertSame(['retries' => 2, 'errorMessage' => 'boom'], $http->jsonBody(1));
+    }
+
+    /**
+     * A caller-supplied lease token must not reach the wire for an unleased job: the
+     * command would be fenced while the runtime treats it as unfenced.
+     *
+     * @param \Closure(ActivatedJobResult, JobActionClient): (JobCompletionRequest|null|void) $handler
+     */
+    #[DataProvider('staleTokenSurfaces')]
+    public function testUnleasedJobDropsCallerLeaseToken(\Closure $handler): void
+    {
+        $http = new RecordingGuzzle();
+        $worker = $http->client([JobFixtures::activation('7'), new Response(204)])
+            ->createJobWorker(new JobWorkerOptions(type: 'greet'));
+        $worker->pollOnce($handler);
+
+        self::assertCount(2, $http->requests);
+        $body = $http->jsonBody(1);
+        self::assertArrayNotHasKey('jobLeaseToken', $body);
+        self::assertNotSame([], $body);
+    }
+
+    /** @return iterable<string, array{\Closure(ActivatedJobResult, JobActionClient): (JobCompletionRequest|null|void)}> */
+    public static function staleTokenSurfaces(): iterable
+    {
+        $stale = new JobLeaseToken('stale');
+        yield 'completeWith' => [static function (ActivatedJobResult $job, JobActionClient $a) use ($stale): void {
+            $a->completeWith((new JobCompletionRequest())->setVariables(['a' => 1])->setJobLeaseToken($stale));
+        }];
+        yield 'complete return value' => [static function () use ($stale): JobCompletionRequest {
+            return (new JobCompletionRequest())->setVariables(['a' => 1])->setJobLeaseToken($stale);
+        }];
+        yield 'failWith' => [static function (ActivatedJobResult $job, JobActionClient $a) use ($stale): void {
+            $a->failWith((new JobFailRequest())->setRetries(1)->setJobLeaseToken($stale));
+        }];
+        yield 'errorWith' => [static function (ActivatedJobResult $job, JobActionClient $a) use ($stale): void {
+            $a->errorWith((new JobErrorRequest())->setErrorCode('E')->setJobLeaseToken($stale));
+        }];
+    }
+
+    /** Invalid UTF-8 in a typed exception message must not abort the batch. */
+    public function testTypedExceptionMessagesAreUtf8Normalised(): void
+    {
+        foreach ([new JobFailureException("payload \xB1", 1), new JobBpmnErrorException('E', "payload \xB1")] as $exception) {
+            $http = new RecordingGuzzle();
+            $worker = $http->client([JobFixtures::activation('7'), new Response(204)])
+                ->createJobWorker(new JobWorkerOptions(type: 'greet'));
+            $worker->pollOnce(static function () use ($exception): never {
+                throw $exception;
+            });
+            self::assertCount(2, $http->requests);
+            $message = $http->jsonBody(1)['errorMessage'] ?? null;
+            self::assertIsString($message);
+            self::assertTrue(mb_check_encoding($message, 'UTF-8'));
+        }
     }
 
     private static function userTaskResult(): JobResultUserTask

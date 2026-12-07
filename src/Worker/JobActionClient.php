@@ -147,7 +147,7 @@ final class JobActionClient
     public function completeWith(JobCompletionRequest $request): void
     {
         $request = clone $request;
-        $this->injectLeaseToken($request);
+        $request = $this->withLeaseToken($request);
         $this->send('completeJob', fn () => $this->jobApi->completeJob($this->jobKey(), $request));
     }
 
@@ -179,7 +179,7 @@ final class JobActionClient
     public function failWith(JobFailRequest $request): void
     {
         $request = clone $request;
-        $this->injectLeaseToken($request);
+        $request = $this->withLeaseToken($request);
         $this->send('failJob', fn () => $this->jobApi->failJob($this->jobKey(), $request));
     }
 
@@ -208,16 +208,46 @@ final class JobActionClient
     public function errorWith(JobErrorRequest $request): void
     {
         $request = clone $request;
-        $this->injectLeaseToken($request);
+        $request = $this->withLeaseToken($request);
         $this->send('throwError', fn () => $this->jobApi->throwJobError($this->jobKey(), $request));
     }
 
-    private function injectLeaseToken(JobCompletionRequest|JobFailRequest|JobErrorRequest $request): void
+    /**
+     * Set the job's lease token on a request copy. For an unleased job any caller-supplied
+     * (stale) token is dropped, so the field is omitted, matching send()'s unfenced handling.
+     *
+     * @template T of JobCompletionRequest|JobFailRequest|JobErrorRequest
+     *
+     * @param T $request
+     *
+     * @return T
+     */
+    private function withLeaseToken(JobCompletionRequest|JobFailRequest|JobErrorRequest $request): JobCompletionRequest|JobFailRequest|JobErrorRequest
     {
         $token = $this->job->getJobLeaseToken();
         if ($token !== null) {
             $request->setJobLeaseToken($token);
+
+            return $request;
         }
+        if (!$request->isFieldSet('jobLeaseToken') && !$request->isNullableSetToNull('jobLeaseToken')) {
+            return $request;
+        }
+        // Rebuild without the token: the generated setter would record an explicit null.
+        $copy = new ($request::class)();
+        foreach ($request::openAPITypes() as $property => $_type) {
+            if ($property === 'jobLeaseToken') {
+                continue;
+            }
+            if (!$request->isFieldSet($property) && !$request->isNullableSetToNull($property)) {
+                continue;
+            }
+            $getter = $request::getters()[$property];
+            $setter = $request::setters()[$property];
+            $copy->{$setter}($request->{$getter}());
+        }
+
+        return $copy;
     }
 
     public function wasHandled(): bool

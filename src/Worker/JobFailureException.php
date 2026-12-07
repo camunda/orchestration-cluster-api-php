@@ -42,7 +42,7 @@ class JobFailureException extends \RuntimeException
         $request = new JobFailRequest();
         $request->setRetries($this->retries ?? max(0, $currentRetries - 1));
         if ($this->getMessage() !== '') {
-            $request->setErrorMessage($this->getMessage());
+            $request->setErrorMessage(mb_convert_encoding($this->getMessage(), 'UTF-8', 'UTF-8'));
         }
         if ($this->retryBackOffMs > 0) {
             $request->setRetryBackOff($this->retryBackOffMs);
