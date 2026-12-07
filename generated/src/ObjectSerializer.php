@@ -43,7 +43,7 @@ use Camunda\Orchestration\Api\Model\ModelInterface;
 class ObjectSerializer
 {
     /** @var string */
-    private static string $dateTimeFormat = DateTimeInterface::ATOM;
+    private static string $dateTimeFormat = DateTimeInterface::RFC3339_EXTENDED;
 
     /**
      * Change the date format

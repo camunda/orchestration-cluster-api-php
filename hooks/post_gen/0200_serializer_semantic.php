@@ -41,6 +41,16 @@ return static function (array $ctx): void {
         $src = str_replace_once($src, $enumDeserialize, $semanticDeserialize, 'deserialize branch');
     }
 
+    // --- date-time precision: keep milliseconds ---------------------------------
+    // The generator defaults to DateTimeInterface::ATOM, which drops fractional
+    // seconds (2024-07-28T15:51:28.071Z would be sent as ...28+00:00, i.e. .000).
+    // Every other Camunda SDK sends millisecond precision, so use RFC 3339 with ms.
+    $atomFormat = 'private static string $dateTimeFormat = DateTimeInterface::ATOM;';
+    $msFormat = 'private static string $dateTimeFormat = DateTimeInterface::RFC3339_EXTENDED;';
+    if (!str_contains($src, $msFormat)) {
+        $src = str_replace_once($src, $atomFormat, $msFormat, 'date-time format');
+    }
+
     file_put_contents($file, $src);
     fwrite(STDOUT, "  [serializer] patched ObjectSerializer for semantic value objects\n");
 };
