@@ -11,5 +11,5 @@ namespace Camunda\Orchestration;
  */
 final class Version
 {
-    public const VALUE = '10.3.0';
+    public const VALUE = '10.4.0';
 }
