@@ -308,7 +308,10 @@ function patch_object_serializer_0285(string $file): void
     }
     $src = (string) file_get_contents($file);
 
+    $src = patch_deserialize_absent_nullables_0285($src);
+
     if (str_contains($src, 'isFieldSet')) {
+        file_put_contents($file, $src);
         return; // already patched (rerun via --skip-openapi-generator)
     }
 
@@ -338,6 +341,38 @@ PHP;
     $src = str_replace_once_0285($src, $anchor, $replacement, 'serializer unset-skip');
 
     file_put_contents($file, $src);
+}
+
+/**
+ * Keep absent keys absent when deserializing a model.
+ *
+ * https://github.com/camunda/orchestration-cluster-api-php/issues/238
+ *
+ * The generated deserialize() calls `set<Prop>(null)` for every nullable property whose
+ * key is missing from the input, which records it in `openAPINullablesSetToNull` — so a
+ * model built from JSON that omitted `from`/`to` re-serialized them as `"from": null`.
+ * Only a key that is present with a JSON `null` value is an explicit null.
+ */
+function patch_deserialize_absent_nullables_0285(string $src): string
+{
+    $marker = 'property_exists($data, $instance::attributeMap()[$property])';
+    if (str_contains($src, $marker)) {
+        return $src;
+    }
+
+    $anchor = <<<'PHP'
+                if (!isset($data->{$instance::attributeMap()[$property]})) {
+                    if ($instance::isNullable($property)) {
+PHP;
+
+    $replacement = <<<'PHP'
+                if (!isset($data->{$instance::attributeMap()[$property]})) {
+                    // Only a key present with a JSON null is an explicit null; an absent
+                    // key stays unset so it is omitted when re-serialized.
+                    if ($instance::isNullable($property) && property_exists($data, $instance::attributeMap()[$property])) {
+PHP;
+
+    return str_replace_once_0285($src, $anchor, $replacement, 'deserialize absent nullables');
 }
 
 function str_replace_once_0285(string $haystack, string $needle, string $replace, string $what): string

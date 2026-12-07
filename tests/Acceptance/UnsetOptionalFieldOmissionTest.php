@@ -35,6 +35,33 @@ final class UnsetOptionalFieldOmissionTest extends TestCase
         );
     }
 
+    /**
+     * https://github.com/camunda/orchestration-cluster-api-php/issues/238 — a model
+     * deserialized from JSON must not turn absent nullable keys into explicit nulls.
+     */
+    public function testDeserializedModelKeepsAbsentNullableKeysAbsent(): void
+    {
+        $json = '{"backupIds":[100,101],"from":"2024-01-01T10:00:00.000Z",'
+            . '"overrides":{"tenant-a":{"backupIds":[55]}},"to":"2024-01-01T12:00:00.000Z"}';
+        $request = ObjectSerializer::deserialize(json_decode($json), ClusterRestoreRequest::class);
+        self::assertInstanceOf(ClusterRestoreRequest::class, $request);
+
+        $decoded = json_decode((string) json_encode(ObjectSerializer::sanitizeForSerialization($request)), true);
+        self::assertIsArray($decoded);
+        self::assertSame(['tenant-a' => ['backupIds' => [55]]], $decoded['overrides']);
+    }
+
+    public function testDeserializedModelKeepsExplicitNull(): void
+    {
+        $request = ObjectSerializer::deserialize(
+            json_decode('{"backupIds":[55],"from":null}'),
+            RestoreRequest::class,
+        );
+        self::assertInstanceOf(RestoreRequest::class, $request);
+
+        $this->assertSerializesTo(['backupIds' => [55], 'from' => null], $request);
+    }
+
     public function testCreateProcessInstanceOmitsUnsetDefaults(): void
     {
         $request = new ProcessInstanceCreationInstructionByKey([

@@ -633,7 +633,9 @@ class ObjectSerializer
                 }
 
                 if (!isset($data->{$instance::attributeMap()[$property]})) {
-                    if ($instance::isNullable($property)) {
+                    // Only a key present with a JSON null is an explicit null; an absent
+                    // key stays unset so it is omitted when re-serialized.
+                    if ($instance::isNullable($property) && property_exists($data, $instance::attributeMap()[$property])) {
                         $instance->$propertySetter(null);
                     }
 
