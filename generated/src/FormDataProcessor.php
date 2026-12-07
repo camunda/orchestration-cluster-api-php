@@ -106,7 +106,7 @@ class FormDataProcessor
             $currentName .= $currentPrefix . $key;
 
             if (is_array($val) && !empty($val)) {
-                if ($currentName === 'resources' && self::containsOnlyFileValues($val)) {
+                if (in_array($currentName, self::REPEATED_FILE_FIELDS, true) && self::containsOnlyFileValues($val)) {
                     $result[$currentName] = array_values($val);
                 } else {
                     $currentName .= $currentSuffix;
@@ -143,6 +143,12 @@ class FormDataProcessor
 
         return true;
     }
+
+    /**
+     * Multipart array fields the server binds as one repeated part per file
+     * (`resources` for createDeployment, `files` for createDocuments).
+     */
+    private const REPEATED_FILE_FIELDS = ['resources', 'files'];
 
     /**
      * formdata must be limited to scalars or arrays of scalar values,

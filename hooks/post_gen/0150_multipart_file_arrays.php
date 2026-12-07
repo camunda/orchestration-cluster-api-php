@@ -3,8 +3,9 @@
 /**
  * Post-gen hook 0150 — preserve multipart field names for arrays of uploaded files.
  *
- * php-nextgen flattens `array<binary>` form fields as `resources[0]`, but the
- * Orchestration API expects one `resources` part per uploaded resource. Preserve the
+ * php-nextgen flattens `array<binary>` form fields as `resources[0]` / `files[0]`, but
+ * the Orchestration API expects one `resources` (createDeployment) or `files`
+ * (createDocuments) part per uploaded file. Preserve the
  * field name and let MultipartStream repeat it for every file stream.
  */
 
@@ -17,17 +18,18 @@ return static function (array $ctx): void {
     }
 
     $source = (string) file_get_contents($file);
-    $hasNewFlatten = str_contains($source, 'if ($currentName === \'resources\' && self::containsOnlyFileValues($val)) {');
+    $hasNewFlatten = str_contains($source, 'if (in_array($currentName, self::REPEATED_FILE_FIELDS, true) && self::containsOnlyFileValues($val)) {');
     $hasOldHelper = str_contains($source, 'private static function containsFileValue');
     $hasNewHelper = str_contains($source, 'private static function containsOnlyFileValues');
-    if ($hasNewFlatten && $hasNewHelper && !$hasOldHelper) {
+    $hasConstant = str_contains($source, 'private const REPEATED_FILE_FIELDS');
+    if ($hasNewFlatten && $hasNewHelper && $hasConstant && !$hasOldHelper) {
         fwrite(STDOUT, "  [multipart] FormDataProcessor already handles file arrays\n");
         return;
     }
 
     $flattenReplacement = <<<'PHP'
             if (is_array($val) && !empty($val)) {
-                if ($currentName === 'resources' && self::containsOnlyFileValues($val)) {
+                if (in_array($currentName, self::REPEATED_FILE_FIELDS, true) && self::containsOnlyFileValues($val)) {
                     $result[$currentName] = array_values($val);
                 } else {
                     $currentName .= $currentSuffix;
@@ -36,6 +38,16 @@ return static function (array $ctx): void {
             } else {
 PHP;
     $flattenNeedles = [
+        <<<'PHP'
+            if (is_array($val) && !empty($val)) {
+                if ($currentName === 'resources' && self::containsOnlyFileValues($val)) {
+                    $result[$currentName] = array_values($val);
+                } else {
+                    $currentName .= $currentSuffix;
+                    $result += self::flatten($val, $currentName);
+                }
+            } else {
+PHP,
         <<<'PHP'
             if (is_array($val) && !empty($val)) {
                 $currentName .= $currentSuffix;
@@ -63,6 +75,14 @@ PHP,
             } else {
 PHP,
     ];
+    $constant = <<<'PHP'
+    /**
+     * Multipart array fields the server binds as one repeated part per file
+     * (`resources` for createDeployment, `files` for createDocuments).
+     */
+    private const REPEATED_FILE_FIELDS = ['resources', 'files'];
+
+PHP;
     $helper = <<<'PHP'
     /**
      * @param array<mixed> $values
@@ -111,6 +131,10 @@ PHP;
 
     if (!$hasNewHelper) {
         $source = replace_once($source, $helperAnchor, $helper, 'file-array helper anchor');
+    }
+
+    if (!$hasConstant) {
+        $source = replace_once($source, $helperAnchor, $constant . "\n" . $helperAnchor, 'file-array constant anchor');
     }
 
     if (file_put_contents($file, $source) === false) {

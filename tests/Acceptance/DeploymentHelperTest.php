@@ -103,7 +103,7 @@ final class DeploymentHelperTest extends TestCase
         self::assertStringNotContainsString('name="resources[5]"', (string) $this->requests[0]->getBody());
     }
 
-    public function testCreateDocumentsPreservesSparseFileIndexesForMetadataAlignment(): void
+    public function testCreateDocumentsSendsOneFilesPartPerFile(): void
     {
         $client = CamundaClient::fromConfiguration(
             ConfigResolver::resolve(
@@ -136,13 +136,12 @@ final class DeploymentHelperTest extends TestCase
         self::assertStringContainsString('multipart/form-data', $this->requests[0]->getHeaderLine('Content-Type'));
 
         $body = (string) $this->requests[0]->getBody();
-        self::assertStringContainsString('name="files[2]"', $body);
-        self::assertStringContainsString('name="files[5]"', $body);
+        self::assertSame(2, substr_count($body, 'name="files"'));
+        self::assertStringNotContainsString('name="files[', $body);
         self::assertStringContainsString('name="metadataList[2][fileName]"', $body);
         self::assertStringContainsString("\r\nfirst.bpmn\r\n", $body);
         self::assertStringContainsString('name="metadataList[5][fileName]"', $body);
         self::assertStringContainsString("\r\nsecond.bpmn\r\n", $body);
-        self::assertStringNotContainsString('name="files"', $body);
     }
 
     private function createResourceFile(string $contents): void
