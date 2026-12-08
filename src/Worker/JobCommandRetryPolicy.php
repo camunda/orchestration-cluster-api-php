@@ -6,6 +6,7 @@ namespace Camunda\Orchestration\Worker;
 
 use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\UnfencedFailAndError;
+use Camunda\Orchestration\Contract\Retry;
 use Camunda\Orchestration\Http\JobCommandRetryScope;
 use Psr\Log\LoggerInterface;
 
@@ -92,27 +93,49 @@ final class JobCommandRetryPolicy
      * Whether attempt `$failedAttempt + 1` of a command may be sent after an unknown
      * outcome, and if so after how many milliseconds.
      *
+     * The decision is the contract kernel's ({@see Retry::step()}); this adapter supplies
+     * the clock behind `withinCutoff` and draws the jitter.
+     *
      * @param 'completeJob'|'failJob'|'throwError' $command
      * @param int $deadlineMs The job's lease deadline, in epoch milliseconds.
+     * @param int $status The failed attempt's HTTP status; `0` when no response arrived.
      * @return int|null The delay before the next attempt, or null to stop.
      *
      * @internal
      */
-    public function nextDelayMs(string $command, bool $fenced, int $deadlineMs, int $failedAttempt): ?int
+    public function nextDelayMs(string $command, bool $fenced, int $deadlineMs, int $failedAttempt, int $status = 0): ?int
     {
-        if ($failedAttempt >= $this->maxAttempts) {
+        $now = ($this->clock)();
+        $cutoffMs = $deadlineMs - $this->leaseMarginMs;
+        $decision = Retry::step(
+            'jobCommand',
+            max(1, $failedAttempt),
+            $status,
+            true,
+            max(1, $this->maxAttempts),
+            $this->baseDelayMs,
+            max($this->baseDelayMs, $this->maxDelayMs),
+            match ($command) {
+                'completeJob' => 'complete',
+                'failJob' => 'fail',
+                'throwError' => 'throw',
+            },
+            $fenced,
+            true,
+            $this->unfencedFailAndError === UnfencedFailAndError::WithinLease && $now < $cutoffMs,
+        );
+        if (!$decision->isRetry()) {
             return null;
         }
-        $ceiling = min($this->baseDelayMs * (2 ** ($failedAttempt - 1)), $this->maxDelayMs);
-        $delay = (int) floor(($this->random)() * $ceiling);
+        // Full jitter over the kernel's backoff ceiling.
+        $delay = (int) floor(($this->random)() * $decision->delayMs);
         if ($command === 'completeJob' || $fenced) {
             return $delay;
         }
-        if ($this->unfencedFailAndError !== UnfencedFailAndError::WithinLease) {
-            return null;
-        }
-        // The retry must be sent before another worker can hold the job.
-        return ($this->clock)() + $delay < $deadlineMs - $this->leaseMarginMs ? $delay : null;
+
+        // An unfenced retry must also be sent, after the jitter, before another worker can
+        // hold the job.
+        return $now + $delay < $cutoffMs ? $delay : null;
     }
 
     /**

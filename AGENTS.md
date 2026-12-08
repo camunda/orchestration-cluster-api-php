@@ -67,6 +67,8 @@ Upstream dependencies — when they misbehave, fix them at the source rather tha
 | `hooks/post_gen/0500_flat_facade.php` | Generates `src/GeneratedOperations.php` + `src/GeneratedAsyncOperations.php` — the flat facade forwarding all 244 operations onto the clients. |
 | `generated/` | **Generated.** Produced by `make generate`. Never hand-edit. Tracked in git (Packagist installs the repo). |
 | `src/` | Hand-written runtime: clients, config, auth, HTTP, job worker. **Primary edit surface** for runtime behaviour. Held at PHPStan `max`. |
+| `src/Contract/` | The contract kernel (issue #208): pure state machines ported from `camunda/orchestration-cluster-api-ada` `src/camunda_contract.ads` (slots, AIMD, lease, retry `Step`, HTTP gate, handler decision, command settle). The worker calls it instead of keeping its own arithmetic. `@internal`. |
+| `tests/Fixtures/contract/` | Golden traces vendored verbatim from a pinned ada commit (`PINNED_COMMIT`), replayed by `tests/Acceptance/Contract/ContractTraceReplayTest.php`. Never edit by hand; refresh with `scripts/sync-contract-traces.sh [<sha>]`. |
 | `examples/` | Compilable, statically-analysed usage examples. `examples/readme.php` is the source of truth for `README.md` snippets. |
 | `examples/operation-map.json` | Maps API operations to example file + region, for docs coverage. |
 | `tests/Acceptance/` | Fast unit tests (semantic types, config, serialization). No live Camunda required. `tests/Acceptance/Runtime/` holds the isolated tests of the hand-written runtime (auth, config, worker, HTTP wiring). |

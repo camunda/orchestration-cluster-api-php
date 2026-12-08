@@ -12,6 +12,10 @@ use Camunda\Orchestration\Api\Model\JobCompletionRequest;
 use Camunda\Orchestration\Api\Model\ProblemDetail;
 use Camunda\Orchestration\Api\Model\TenantFilterEnum;
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Contract\BackpressureState;
+use Camunda\Orchestration\Contract\HandlerDecision;
+use Camunda\Orchestration\Contract\Retry;
+use Camunda\Orchestration\Contract\SlotState;
 use Camunda\Orchestration\Exception\RetryExhaustedException;
 
 /**
@@ -39,6 +43,18 @@ final class JobWorker
     private readonly JobCommandRetryPolicy $retryPolicy;
 
     /**
+     * Activated jobs this worker holds against `maxJobs` (issue #208). Changed only
+     * through the contract kernel ({@see SlotState}).
+     */
+    private SlotState $slots;
+
+    /**
+     * The activation AIMD limit (issue #208). Only `activate` is admitted against it;
+     * job commands are never gated. Changed only through {@see BackpressureState}.
+     */
+    private BackpressureState $backpressure;
+
+    /**
      * @param JobCommandRetryPolicy|null $retryPolicy Overrides the policy resolved from the
      *        worker options and client configuration (for tests).
      */
@@ -53,6 +69,21 @@ final class JobWorker
             $options->leaseMarginMs,
             $options->logger,
         );
+        $capacity = max(1, $options->maxJobs);
+        $this->slots = SlotState::make($capacity);
+        $this->backpressure = BackpressureState::make(BackpressureState::activationFloor($capacity), $capacity);
+    }
+
+    /**
+     * The worker's slot and activation-limit state, for tests.
+     *
+     * @return array{slots: SlotState, backpressure: BackpressureState}
+     *
+     * @internal
+     */
+    public function contractState(): array
+    {
+        return ['slots' => $this->slots, 'backpressure' => $this->backpressure];
     }
 
     /**
@@ -107,10 +138,17 @@ final class JobWorker
      */
     public function pollOnce(callable|JobHandler $handler): int
     {
-        $jobs = $this->activate();
+        // The kernel sizes the batch: free slots, bounded by the activation AIMD limit.
+        // This worker is synchronous, so no other activation is outstanding.
+        $batch = $this->slots->requestedBatchSize($this->backpressure->currentLimit);
+        if ($batch === 0 || !$this->backpressure->admits('activate', 0)) {
+            return 0;
+        }
+        $jobs = $this->activate($batch);
         if ($jobs === []) {
             return 0;
         }
+        [, $this->slots] = $this->slots->reserve(\count($jobs));
 
         $forked = $this->options->forked && \function_exists('pcntl_fork');
         $children = 0;
@@ -119,7 +157,7 @@ final class JobWorker
             if ($forked) {
                 $pid = pcntl_fork();
                 if ($pid === -1) {
-                    $this->dispatch($handler, $job);
+                    $this->dispatchAndRelease($handler, $job);
                 } elseif ($pid === 0) {
                     $this->runChild($handler, $job);
                 } else {
@@ -130,7 +168,7 @@ final class JobWorker
                     }
                 }
             } else {
-                $this->dispatch($handler, $job);
+                $this->dispatchAndRelease($handler, $job);
             }
         }
 
@@ -150,11 +188,11 @@ final class JobWorker
      *         back off instead of mistaking the failure for an empty batch
      *         (issue #85).
      */
-    private function activate(): array
+    private function activate(int $batch): array
     {
         $request = new JobActivationRequest();
         $request->setType($this->options->type);
-        $request->setMaxJobsToActivate($this->options->maxJobs);
+        $request->setMaxJobsToActivate($batch);
         $request->setTimeout($this->options->timeoutMs);
         $request->setRequestTimeout($this->options->requestTimeoutMs);
         $request->setWorker($this->options->workerName ?? 'camunda-orchestration-php');
@@ -175,7 +213,14 @@ final class JobWorker
             $request->setWithLease($this->options->withLease);
         }
 
-        [$result, $httpStatus, $headers] = $this->jobApi()->activateJobsWithHttpInfo($request);
+        try {
+            [$result, $httpStatus, $headers] = $this->jobApi()->activateJobsWithHttpInfo($request);
+        } catch (ApiException $exception) {
+            $this->observeActivation($exception->getCode());
+
+            throw $exception;
+        }
+        $this->observeActivation($httpStatus);
         if ($result instanceof ProblemDetail || $httpStatus < 200 || $httpStatus > 299) {
             // The HTTP status is authoritative: a problem body may omit `status`.
             $title = $result instanceof ProblemDetail ? $result->offsetGet('title') : null;
@@ -195,6 +240,33 @@ final class JobWorker
         }
 
         return array_values($result->getJobs());
+    }
+
+    /**
+     * Feed an activation's HTTP status to the AIMD limit: backpressure (429, 503) lowers
+     * it, a success counts toward recovery, anything else leaves it alone.
+     */
+    private function observeActivation(int $status): void
+    {
+        if (Retry::isBackpressureStatus($status)) {
+            $this->backpressure = $this->backpressure->onBackpressure();
+        } elseif ($status >= 200 && $status <= 299) {
+            $this->backpressure = $this->backpressure->onHealthy();
+        }
+    }
+
+    /**
+     * Dispatch a job in this process and release its slot whatever the outcome.
+     *
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
+     */
+    private function dispatchAndRelease(callable|JobHandler $handler, ActivatedJobResult $job): void
+    {
+        try {
+            $this->dispatch($handler, $job);
+        } finally {
+            [, $this->slots] = $this->slots->release(1);
+        }
     }
 
     /**
@@ -294,8 +366,10 @@ final class JobWorker
                     // Issue #233: a typed failure carries retries, back-off and variables.
                     $action->failWith($throwable->toRequest($job->getRetries()));
                 } else {
+                    // The kernel decides the retries of a raised handler: `retries - 1`, floored at 0.
+                    $decision = HandlerDecision::decide('raised', jobRetries: max(0, $job->getRetries()));
                     $action->fail(
-                        retries: max(0, $job->getRetries() - 1),
+                        retries: $decision->retries,
                         errorMessage: self::failureMessage($throwable),
                     );
                 }
@@ -555,6 +629,7 @@ final class JobWorker
         for ($i = 0; $i < $count; ++$i) {
             pcntl_wait($status);
         }
+        [, $this->slots] = $this->slots->release($count);
     }
 
     private function jobApi(): JobApi
