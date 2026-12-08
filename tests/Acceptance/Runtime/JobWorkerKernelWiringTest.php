@@ -78,11 +78,15 @@ final class JobWorkerKernelWiringTest extends TestCase
             JobFixtures::problem(404, 'NOT_FOUND', 'Job not found'),
         ], new JobWorkerOptions(type: 'greet', maxJobs: 4));
 
+        $caught = null;
         try {
             $worker->pollOnce(static fn (): null => null);
-            self::fail('expected the completion error to surface');
-        } catch (\Throwable) {
+        } catch (\Camunda\Orchestration\Api\ApiException $e) {
+            $caught = $e;
         }
+
+        self::assertNotNull($caught, 'expected the completion error to surface');
+        self::assertSame(404, $caught->getCode());
 
         self::assertSame(0, $worker->contractState()['slots']->inFlight);
         self::assertSame(4, $worker->contractState()['slots']->freeSlots());

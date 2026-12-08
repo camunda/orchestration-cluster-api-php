@@ -84,7 +84,7 @@ final class Retry
             return new RetryDecision('done', 'none', 0, $attempt);
         }
         $retryNow = static fn (): RetryDecision => new RetryDecision('retry', 'none', self::retryDelayMs($attempt, $baseMs, $maxDelayMs), $attempt + 1);
-        $mayRetry = $attempt < $maxAttempts && $attempt < 100;
+        $mayRetry = $attempt < $maxAttempts;
 
         if ($class === 'jobCommand') {
             if ($attempt > 1 && ($status === 404 || ($status === 409 && $fenced))) {
