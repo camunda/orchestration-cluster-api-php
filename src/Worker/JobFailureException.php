@@ -41,12 +41,13 @@ class JobFailureException extends \RuntimeException
     public function toRequest(int $currentRetries): JobFailRequest
     {
         $request = new JobFailRequest();
-        // The kernel decides the retries: the asked count, or `retries - 1` floored at 0.
-        $request->setRetries(HandlerDecision::decide(
+        // An explicit count is sent as given (zero or negative raises an incident);
+        // only a null count falls back to the kernel's `retries - 1` floored at 0.
+        $request->setRetries($this->retries ?? HandlerDecision::decide(
             'returned',
             'fail',
             jobRetries: max(0, $currentRetries),
-            askedRetries: $this->retries ?? -1,
+            askedRetries: -1,
         )->retries);
         if ($this->getMessage() !== '') {
             $request->setErrorMessage(mb_convert_encoding($this->getMessage(), 'UTF-8', 'UTF-8'));
