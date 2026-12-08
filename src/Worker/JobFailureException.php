@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Camunda\Orchestration\Worker;
 
 use Camunda\Orchestration\Api\Model\JobFailRequest;
+use Camunda\Orchestration\Contract\HandlerDecision;
 
 /**
  * Throw from a job handler to fail the job with explicit options.
@@ -40,7 +41,14 @@ class JobFailureException extends \RuntimeException
     public function toRequest(int $currentRetries): JobFailRequest
     {
         $request = new JobFailRequest();
-        $request->setRetries($this->retries ?? max(0, $currentRetries - 1));
+        // An explicit count is sent as given (zero or negative raises an incident);
+        // only a null count falls back to the kernel's `retries - 1` floored at 0.
+        $request->setRetries($this->retries ?? HandlerDecision::decide(
+            'returned',
+            'fail',
+            jobRetries: max(0, $currentRetries),
+            askedRetries: -1,
+        )->retries);
         if ($this->getMessage() !== '') {
             $request->setErrorMessage(mb_convert_encoding($this->getMessage(), 'UTF-8', 'UTF-8'));
         }

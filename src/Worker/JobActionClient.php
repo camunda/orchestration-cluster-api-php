@@ -13,6 +13,7 @@ use Camunda\Orchestration\Api\Model\JobFailRequest;
 use Camunda\Orchestration\Api\Model\JobResultAdHocSubProcess;
 use Camunda\Orchestration\Api\Model\JobResultUserTask;
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Contract\Retry;
 use Camunda\Orchestration\Exception\RetryExhaustedException;
 use Camunda\Orchestration\Http\JobCommandRetryScope;
 use Camunda\Orchestration\Semantic\BusinessId;
@@ -419,7 +420,7 @@ final class JobActionClient
                 $delay = null;
                 if (self::isUnknownOutcome($failure)) {
                     $scope->markOutcomeUnknown();
-                    $delay = $this->retryPolicy->nextDelayMs($command, $fenced, $this->deadline(), max(1, $scope->sent()));
+                    $delay = $this->retryPolicy->nextDelayMs($command, $fenced, $this->deadline(), max(1, $scope->sent()), $failure->getCode());
                 }
                 if ($delay === null || !$scope->waitAndMaySend($delay)) {
                     $this->actionFailure = $failure;
@@ -477,8 +478,8 @@ final class JobActionClient
     }
 
     /**
-     * An outcome that leaves open whether the command was applied: `500`, `502`, `504`,
-     * or no response after the request may have been sent. Not-applied failures (429,
+     * An outcome that leaves open whether the command was applied, as the contract kernel
+     * classifies it ({@see Retry::isJobCommandOutcomeUnknown()}): any `5xx` but `503`, or no response after the request may have been sent. Not-applied failures (429,
      * 503, refused connection) are retried by the HTTP layer and surface as exhausted.
      *
      * @internal
@@ -487,7 +488,7 @@ final class JobActionClient
     {
         return $failure instanceof ApiException
             && !$failure instanceof RetryExhaustedException
-            && \in_array($failure->getCode(), [0, 500, 502, 504], true);
+            && Retry::isJobCommandOutcomeUnknown($failure->getCode(), true);
     }
 
     private function deadline(): int
