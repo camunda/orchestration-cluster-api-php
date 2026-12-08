@@ -42,6 +42,9 @@ final class Retry
     /** `baseMs * 2^(attempt - 1)`, capped at `maxDelayMs`. */
     public static function retryDelayMs(int $attempt, int $baseMs, int $maxDelayMs): int
     {
+        if ($baseMs === 0) {
+            return 0; // zero never doubles past the cap: answer in O(1)
+        }
         $delay = $baseMs;
         for ($i = 2; $i <= $attempt; ++$i) {
             if ($delay > intdiv($maxDelayMs, 2)) {
