@@ -1,3 +1,10 @@
+# [11.0.0-alpha.14](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.13...v11.0.0-alpha.14) (2026-12-08)
+
+
+### Features
+
+* **worker:** extract the contract kernel and replay the golden traces ([#244](https://github.com/camunda/orchestration-cluster-api-php/issues/244)) ([076e0c6](https://github.com/camunda/orchestration-cluster-api-php/commit/076e0c60e2ffc4743d1b45d274262b895d6f84e8)), closes [#208](https://github.com/camunda/orchestration-cluster-api-php/issues/208) [#208](https://github.com/camunda/orchestration-cluster-api-php/issues/208) [#208](https://github.com/camunda/orchestration-cluster-api-php/issues/208) [#208](https://github.com/camunda/orchestration-cluster-api-php/issues/208) [#208](https://github.com/camunda/orchestration-cluster-api-php/issues/208) [#208](https://github.com/camunda/orchestration-cluster-api-php/issues/208)
+
 # [11.0.0-alpha.13](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.12...v11.0.0-alpha.13) (2026-12-07)
 
 
