@@ -148,44 +148,57 @@ final class JobWorker
         if ($jobs === []) {
             return 0;
         }
-        [, $this->slots] = $this->slots->reserve(\count($jobs));
-
         $forked = $this->options->forked && \function_exists('pcntl_fork');
         $children = 0;
-        // Reservations not yet handed back: a dispatch error must not strand the rest of
-        // the batch's slots, nor leave already-forked children unreaped.
-        $unsettled = \count($jobs);
+        // The batch reserves what slots are free; reserve() may take fewer than the batch
+        // holds (an oversized activation, forked waves past maxJobs). A job with no batch
+        // reservation left reserves its own slot just before dispatch, so every running
+        // job stays accounted for and reaping releases only reservations actually taken.
+        // `$batchReserved`: batch reservations not yet handed to a job; `$childReserved`:
+        // reservations held by live children; `$pending`: the current job's reservation.
+        [$batchReserved, $this->slots] = $this->slots->reserve(\count($jobs));
+        $childReserved = 0;
+        $pending = 0;
 
         try {
             foreach ($jobs as $job) {
+                if ($batchReserved > 0) {
+                    --$batchReserved;
+                    $pending = 1;
+                } else {
+                    [$pending, $this->slots] = $this->slots->reserve(1);
+                }
                 if ($forked) {
                     $pid = pcntl_fork();
                     if ($pid === -1) {
-                        --$unsettled;
-                        $this->dispatchAndRelease($handler, $job);
+                        $taken = $pending;
+                        $pending = 0;
+                        $this->dispatchAndRelease($handler, $job, $taken);
                     } elseif ($pid === 0) {
                         $this->runChild($handler, $job);
                     } else {
                         ++$children;
+                        $childReserved += $pending;
+                        $pending = 0;
                         if ($children >= $this->options->maxJobs) {
-                            $unsettled -= $children;
-                            $reaping = $children;
+                            [$reaping, $releasing] = [$children, $childReserved];
                             $children = 0;
-                            $this->reap($reaping);
+                            $childReserved = 0;
+                            $this->reap($reaping, $releasing);
                         }
                     }
                 } else {
-                    --$unsettled;
-                    $this->dispatchAndRelease($handler, $job);
+                    $taken = $pending;
+                    $pending = 0;
+                    $this->dispatchAndRelease($handler, $job, $taken);
                 }
             }
         } finally {
             if ($children > 0) {
-                $unsettled -= $children;
-                $this->reap($children);
+                $this->reap($children, $childReserved);
             }
-            if ($unsettled > 0) {
-                [, $this->slots] = $this->slots->release($unsettled);
+            if ($pending + $batchReserved > 0) {
+                [, $this->slots] = $this->slots->release($pending + $batchReserved);
             }
         }
 
@@ -273,12 +286,12 @@ final class JobWorker
      *
      * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
      */
-    private function dispatchAndRelease(callable|JobHandler $handler, ActivatedJobResult $job): void
+    private function dispatchAndRelease(callable|JobHandler $handler, ActivatedJobResult $job, int $reserved): void
     {
         try {
             $this->dispatch($handler, $job);
         } finally {
-            [, $this->slots] = $this->slots->release(1);
+            [, $this->slots] = $this->slots->release($reserved);
         }
     }
 
@@ -637,12 +650,12 @@ final class JobWorker
         }
     }
 
-    private function reap(int $count): void
+    private function reap(int $count, int $reserved): void
     {
         for ($i = 0; $i < $count; ++$i) {
             pcntl_wait($status);
         }
-        [, $this->slots] = $this->slots->release($count);
+        [, $this->slots] = $this->slots->release($reserved);
     }
 
     private function jobApi(): JobApi

@@ -71,6 +71,26 @@ final class JobWorkerKernelWiringTest extends TestCase
         self::assertSame(4, $worker->contractState()['slots']->capacity);
     }
 
+    public function testAnOversizedBatchReservesASlotForEveryJobPastTheFreeOnes(): void
+    {
+        // The broker returned more jobs than free slots: reserve() takes only 2, and the
+        // jobs past them must reserve their own slot rather than run unaccounted for.
+        $worker = $this->worker([
+            JobFixtures::activation('1', '2', '3', '4', '5'),
+            ...array_fill(0, 5, new Response(204)),
+        ], new JobWorkerOptions(type: 'greet', maxJobs: 2));
+        $seen = [];
+
+        $worker->pollOnce(static function () use ($worker, &$seen): null {
+            $seen[] = $worker->contractState()['slots']->inFlight;
+
+            return null;
+        });
+
+        self::assertSame([2, 1, 1, 1, 1], $seen);
+        self::assertSame(0, $worker->contractState()['slots']->inFlight);
+    }
+
     public function testADispatchErrorReleasesTheWholeBatchsReservations(): void
     {
         $worker = $this->worker([
