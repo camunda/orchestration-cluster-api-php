@@ -152,28 +152,41 @@ final class JobWorker
 
         $forked = $this->options->forked && \function_exists('pcntl_fork');
         $children = 0;
+        // Reservations not yet handed back: a dispatch error must not strand the rest of
+        // the batch's slots, nor leave already-forked children unreaped.
+        $unsettled = \count($jobs);
 
-        foreach ($jobs as $job) {
-            if ($forked) {
-                $pid = pcntl_fork();
-                if ($pid === -1) {
-                    $this->dispatchAndRelease($handler, $job);
-                } elseif ($pid === 0) {
-                    $this->runChild($handler, $job);
-                } else {
-                    ++$children;
-                    if ($children >= $this->options->maxJobs) {
-                        $this->reap($children);
-                        $children = 0;
+        try {
+            foreach ($jobs as $job) {
+                if ($forked) {
+                    $pid = pcntl_fork();
+                    if ($pid === -1) {
+                        --$unsettled;
+                        $this->dispatchAndRelease($handler, $job);
+                    } elseif ($pid === 0) {
+                        $this->runChild($handler, $job);
+                    } else {
+                        ++$children;
+                        if ($children >= $this->options->maxJobs) {
+                            $unsettled -= $children;
+                            $reaping = $children;
+                            $children = 0;
+                            $this->reap($reaping);
+                        }
                     }
+                } else {
+                    --$unsettled;
+                    $this->dispatchAndRelease($handler, $job);
                 }
-            } else {
-                $this->dispatchAndRelease($handler, $job);
             }
-        }
-
-        if ($forked && $children > 0) {
-            $this->reap($children);
+        } finally {
+            if ($children > 0) {
+                $unsettled -= $children;
+                $this->reap($children);
+            }
+            if ($unsettled > 0) {
+                [, $this->slots] = $this->slots->release($unsettled);
+            }
         }
 
         return \count($jobs);

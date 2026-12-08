@@ -113,8 +113,9 @@ final class JobCommandRetryPolicy
             $status,
             true,
             max(1, $this->maxAttempts),
-            $this->baseDelayMs,
-            max($this->baseDelayMs, $this->maxDelayMs),
+            // Clamp the base down to the configured cap; never raise the cap.
+            min($this->baseDelayMs, $this->maxDelayMs),
+            $this->maxDelayMs,
             match ($command) {
                 'completeJob' => 'complete',
                 'failJob' => 'fail',

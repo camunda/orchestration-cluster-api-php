@@ -71,6 +71,37 @@ final class JobWorkerKernelWiringTest extends TestCase
         self::assertSame(4, $worker->contractState()['slots']->capacity);
     }
 
+    public function testADispatchErrorReleasesTheWholeBatchsReservations(): void
+    {
+        $worker = $this->worker([
+            JobFixtures::activation('1', '2', '3', '4'),
+            JobFixtures::problem(404, 'NOT_FOUND', 'Job not found'),
+        ], new JobWorkerOptions(type: 'greet', maxJobs: 4));
+
+        try {
+            $worker->pollOnce(static fn (): null => null);
+            self::fail('expected the completion error to surface');
+        } catch (\Throwable) {
+        }
+
+        self::assertSame(0, $worker->contractState()['slots']->inFlight);
+        self::assertSame(4, $worker->contractState()['slots']->freeSlots());
+    }
+
+    public function testRetryPolicyClampsTheBaseDelayToACapBelowIt(): void
+    {
+        $policy = static fn (int $cap): JobCommandRetryPolicy => new JobCommandRetryPolicy(
+            maxAttempts: 3,
+            baseDelayMs: 100,
+            maxDelayMs: $cap,
+            clock: static fn (): int => 10_000,
+            random: static fn (): float => 0.99,
+        );
+
+        self::assertSame(9, $policy(10)->nextDelayMs('completeJob', false, 0, 1, 504));
+        self::assertSame(0, $policy(0)->nextDelayMs('completeJob', false, 0, 1, 504));
+    }
+
     public function testRaisedHandlerFailsWithTheKernelsRetryCount(): void
     {
         $worker = $this->worker([JobFixtures::activation('7'), new Response(204)]);
