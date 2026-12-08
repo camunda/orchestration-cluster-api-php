@@ -124,8 +124,9 @@ It waits for the released commit to be analysed by every code scanning tool that
 its nearest analysed ancestor (CodeQL default setup on this branch).
 Dependabot only describes `main`, so on `stable/**` that check is skipped with a warning.
 
-- It runs in `mode: report` during rollout, so findings and gate errors are only warnings.
-- For a hotfix release once it enforces, set the `SECURITY_GATE_OVERRIDE_REASON` and
+- It enforces: findings and gate errors block the release; infrastructure errors (Vault, the App token,
+  the GitHub API) only warn.
+- For a hotfix release, set the `SECURITY_GATE_OVERRIDE_REASON` and
   `SECURITY_GATE_OVERRIDE_EXPIRES` (`YYYY-MM-DD`, at most 30 days ahead) repo variables,
   and delete them afterwards. To clear a false positive, dismiss the alert in the Security
   tab instead.
