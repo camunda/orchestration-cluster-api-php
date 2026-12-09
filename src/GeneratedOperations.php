@@ -812,6 +812,21 @@ trait GeneratedOperations
     }
 
     /**
+     * Operation searchCases
+     *
+     * Search cases
+     *
+     * @param  \Camunda\Orchestration\Api\Model\CaseSearchQuery|null $caseSearchQuery caseSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchCases'] to see the possible values for this operation
+     *
+     * @return \Camunda\Orchestration\Api\Model\CaseSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function searchCases(?\Camunda\Orchestration\Api\Model\CaseSearchQuery $caseSearchQuery = null, string $contentType = \Camunda\Orchestration\Api\Api\CaseApi::contentTypes['searchCases'][0]): \Camunda\Orchestration\Api\Model\CaseSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        return $this->api(\Camunda\Orchestration\Api\Api\CaseApi::class)->searchCases($caseSearchQuery, $contentType);
+    }
+
+    /**
      * Operation addClock
      *
      * Add time to internal clock
@@ -1495,12 +1510,12 @@ trait GeneratedOperations
      * Search for incidents of a specific element instance
      *
      * @param  string $elementInstanceKey The unique key of the element instance to search incidents for. (required)
-     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery incidentSearchQuery (required)
+     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery|null $incidentSearchQuery incidentSearchQuery (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchElementInstanceIncidents'] to see the possible values for this operation
      *
      * @return \Camunda\Orchestration\Api\Model\IncidentSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
      */
-    public function searchElementInstanceIncidents(string $elementInstanceKey, \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery, string $contentType = \Camunda\Orchestration\Api\Api\ElementInstanceApi::contentTypes['searchElementInstanceIncidents'][0]): \Camunda\Orchestration\Api\Model\IncidentSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    public function searchElementInstanceIncidents(string $elementInstanceKey, ?\Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery = null, string $contentType = \Camunda\Orchestration\Api\Api\ElementInstanceApi::contentTypes['searchElementInstanceIncidents'][0]): \Camunda\Orchestration\Api\Model\IncidentSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
     {
         return $this->api(\Camunda\Orchestration\Api\Api\ElementInstanceApi::class)->searchElementInstanceIncidents($elementInstanceKey, $incidentSearchQuery, $contentType);
     }
@@ -2421,6 +2436,62 @@ trait GeneratedOperations
     public function searchMessageSubscriptions(?\Camunda\Orchestration\Api\Model\MessageSubscriptionSearchQuery $messageSubscriptionSearchQuery = null, string $contentType = \Camunda\Orchestration\Api\Api\MessageSubscriptionApi::contentTypes['searchMessageSubscriptions'][0]): \Camunda\Orchestration\Api\Model\MessageSubscriptionSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
     {
         return $this->api(\Camunda\Orchestration\Api\Api\MessageSubscriptionApi::class)->searchMessageSubscriptions($messageSubscriptionSearchQuery, $contentType);
+    }
+
+    /**
+     * Operation activateProbes
+     *
+     * Activate probes (alpha)
+     *
+     * @param  \Camunda\Orchestration\Api\Model\ProbeActivationRequest $probeActivationRequest probeActivationRequest (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['activateProbes'] to see the possible values for this operation
+     *
+     * @return \Camunda\Orchestration\Api\Model\ProbeActivationResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function activateProbes(\Camunda\Orchestration\Api\Model\ProbeActivationRequest $probeActivationRequest, string $contentType = \Camunda\Orchestration\Api\Api\ProbeApi::contentTypes['activateProbes'][0]): \Camunda\Orchestration\Api\Model\ProbeActivationResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        $tenantFilter = $probeActivationRequest->getTenantFilter();
+        if (($tenantFilter === null || $tenantFilter === \Camunda\Orchestration\Api\Model\TenantFilterEnum::PROVIDED)
+            && ($probeActivationRequest->getTenantIds() ?? []) === []) {
+            $probeActivationRequest = clone $probeActivationRequest;
+            $probeActivationRequest->setTenantIds($this->config->defaultJobTenantIds());
+        }
+        return $this->api(\Camunda\Orchestration\Api\Api\ProbeApi::class)->activateProbes($probeActivationRequest, $contentType);
+    }
+
+    /**
+     * Operation answerProbe
+     *
+     * Answer probe (alpha)
+     *
+     * @param  string $probeKey The key of the probe to answer. (required)
+     * @param  \Camunda\Orchestration\Api\Model\ProbeOkAnswerRequest|\Camunda\Orchestration\Api\Model\ProbeUnsupportedAnswerRequest|\Camunda\Orchestration\Api\Model\ProbeErrorAnswerRequest $probeAnswerRequest probeAnswerRequest (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['answerProbe'] to see the possible values for this operation
+     *
+     * @return \Camunda\Orchestration\Api\Model\ProblemDetail|null
+     */
+    public function answerProbe(string $probeKey, \Camunda\Orchestration\Api\Model\ProbeOkAnswerRequest|\Camunda\Orchestration\Api\Model\ProbeUnsupportedAnswerRequest|\Camunda\Orchestration\Api\Model\ProbeErrorAnswerRequest $probeAnswerRequest, string $contentType = \Camunda\Orchestration\Api\Api\ProbeApi::contentTypes['answerProbe'][0]): ?\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        return $this->api(\Camunda\Orchestration\Api\Api\ProbeApi::class)->answerProbe($probeKey, $probeAnswerRequest, $contentType);
+    }
+
+    /**
+     * Operation createProbe
+     *
+     * Create probe (alpha)
+     *
+     * @param  \Camunda\Orchestration\Api\Model\ProbeCreationRequest $probeCreationRequest probeCreationRequest (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['createProbe'] to see the possible values for this operation
+     *
+     * @return \Camunda\Orchestration\Api\Model\ProbeOkResult|\Camunda\Orchestration\Api\Model\ProbeUnsupportedResult|\Camunda\Orchestration\Api\Model\ProbeErrorResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function createProbe(\Camunda\Orchestration\Api\Model\ProbeCreationRequest $probeCreationRequest, string $contentType = \Camunda\Orchestration\Api\Api\ProbeApi::contentTypes['createProbe'][0]): \Camunda\Orchestration\Api\Model\ProbeOkResult|\Camunda\Orchestration\Api\Model\ProbeUnsupportedResult|\Camunda\Orchestration\Api\Model\ProbeErrorResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        if ($probeCreationRequest->getTenantId() === null) {
+            $probeCreationRequest = clone $probeCreationRequest;
+            $probeCreationRequest->setTenantId(new \Camunda\Orchestration\Semantic\TenantId($this->config->defaultTenantId()));
+        }
+        return $this->api(\Camunda\Orchestration\Api\Api\ProbeApi::class)->createProbe($probeCreationRequest, $contentType);
     }
 
     /**
@@ -3424,14 +3495,14 @@ trait GeneratedOperations
      *
      * List secrets
      *
-     * @param  array<string, mixed>|null $body body (optional)
+     * @param  \Camunda\Orchestration\Api\Model\SecretListRequest|null $secretListRequest secretListRequest (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['listSecrets'] to see the possible values for this operation
      *
      * @return \Camunda\Orchestration\Api\Model\SecretListResult|\Camunda\Orchestration\Api\Model\ProblemDetail
      */
-    public function listSecrets(?array $body = null, string $contentType = \Camunda\Orchestration\Api\Api\SecretApi::contentTypes['listSecrets'][0]): \Camunda\Orchestration\Api\Model\SecretListResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    public function listSecrets(?\Camunda\Orchestration\Api\Model\SecretListRequest $secretListRequest = null, string $contentType = \Camunda\Orchestration\Api\Api\SecretApi::contentTypes['listSecrets'][0]): \Camunda\Orchestration\Api\Model\SecretListResult|\Camunda\Orchestration\Api\Model\ProblemDetail
     {
-        return $this->api(\Camunda\Orchestration\Api\Api\SecretApi::class)->listSecrets($body, $contentType);
+        return $this->api(\Camunda\Orchestration\Api\Api\SecretApi::class)->listSecrets($secretListRequest, $contentType);
     }
 
     /**
@@ -3972,7 +4043,7 @@ trait GeneratedOperations
     /**
      * Operation lookupUserTask
      *
-     * Look up an active user task (alpha)
+     * Look up an active user task
      *
      * @param  string $userTaskKey The key of the user task to look up. (required)
      * @param  \Camunda\Orchestration\Api\Model\UserTaskLookupRequest|null $userTaskLookupRequest userTaskLookupRequest (optional)
@@ -4094,6 +4165,37 @@ trait GeneratedOperations
     public function getVariable(string $variableKey, string $contentType = \Camunda\Orchestration\Api\Api\VariableApi::contentTypes['getVariable'][0]): \Camunda\Orchestration\Api\Model\VariableResult|\Camunda\Orchestration\Api\Model\ProblemDetail
     {
         return $this->api(\Camunda\Orchestration\Api\Api\VariableApi::class)->getVariable($variableKey, $contentType);
+    }
+
+    /**
+     * Operation getVariableHistoryItem
+     *
+     * Get variable history item
+     *
+     * @param  string $variableHistoryItemKey The key of the variable history item. (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['getVariableHistoryItem'] to see the possible values for this operation
+     *
+     * @return \Camunda\Orchestration\Api\Model\VariableHistoryItemResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function getVariableHistoryItem(string $variableHistoryItemKey, string $contentType = \Camunda\Orchestration\Api\Api\VariableApi::contentTypes['getVariableHistoryItem'][0]): \Camunda\Orchestration\Api\Model\VariableHistoryItemResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        return $this->api(\Camunda\Orchestration\Api\Api\VariableApi::class)->getVariableHistoryItem($variableHistoryItemKey, $contentType);
+    }
+
+    /**
+     * Operation searchVariableHistory
+     *
+     * Search variable history
+     *
+     * @param  bool|null $truncateValues When true (default), long variable values in the response are truncated. When false, full variable values are returned where available. (optional, default to true)
+     * @param  \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery|null $variableHistoryItemSearchQuery variableHistoryItemSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchVariableHistory'] to see the possible values for this operation
+     *
+     * @return \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function searchVariableHistory(?bool $truncateValues = true, ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null, string $contentType = \Camunda\Orchestration\Api\Api\VariableApi::contentTypes['searchVariableHistory'][0]): \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        return $this->api(\Camunda\Orchestration\Api\Api\VariableApi::class)->searchVariableHistory($truncateValues, $variableHistoryItemSearchQuery, $contentType);
     }
 
     /**

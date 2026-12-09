@@ -64,6 +64,12 @@ trait ApiAccessors
         return $this->api(\Camunda\Orchestration\Api\Api\BatchOperationApi::class);
     }
 
+    public function case(): \Camunda\Orchestration\Api\Api\CaseApi
+    {
+        /** @var \Camunda\Orchestration\Api\Api\CaseApi */
+        return $this->api(\Camunda\Orchestration\Api\Api\CaseApi::class);
+    }
+
     public function clock(): \Camunda\Orchestration\Api\Api\ClockApi
     {
         /** @var \Camunda\Orchestration\Api\Api\ClockApi */
@@ -182,6 +188,12 @@ trait ApiAccessors
     {
         /** @var \Camunda\Orchestration\Api\Api\MessageSubscriptionApi */
         return $this->api(\Camunda\Orchestration\Api\Api\MessageSubscriptionApi::class);
+    }
+
+    public function probe(): \Camunda\Orchestration\Api\Api\ProbeApi
+    {
+        /** @var \Camunda\Orchestration\Api\Api\ProbeApi */
+        return $this->api(\Camunda\Orchestration\Api\Api\ProbeApi::class);
     }
 
     public function processDefinition(): \Camunda\Orchestration\Api\Api\ProcessDefinitionApi

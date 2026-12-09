@@ -1,3 +1,10 @@
+# [11.0.0-alpha.15](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.14...v11.0.0-alpha.15) (2026-12-09)
+
+
+### Features
+
+* add example coverage for searchCases ([#248](https://github.com/camunda/orchestration-cluster-api-php/issues/248)) ([bcee68b](https://github.com/camunda/orchestration-cluster-api-php/commit/bcee68b2456dbad54baa99faaa4f7b3425468657)), closes [#247](https://github.com/camunda/orchestration-cluster-api-php/issues/247)
+
 # [11.0.0-alpha.14](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.13...v11.0.0-alpha.14) (2026-12-08)
 
 

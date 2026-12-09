@@ -79,6 +79,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         'priority' => 'int',
         'tags' => 'string[]',
         'businessId' => '\Camunda\Orchestration\Semantic\BusinessId',
+        'displayName' => 'string',
         'creationDate' => '\DateTime',
         'variables' => 'array<string,mixed>'
     ];
@@ -110,6 +111,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         'priority' => null,
         'tags' => 'Tag',
         'businessId' => 'BusinessId',
+        'displayName' => null,
         'creationDate' => 'date-time',
         'variables' => null
     ];
@@ -141,6 +143,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         'priority' => false,
         'tags' => false,
         'businessId' => true,
+        'displayName' => true,
         'creationDate' => false,
         'variables' => false
     ];
@@ -265,6 +268,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         'priority' => 'priority',
         'tags' => 'tags',
         'businessId' => 'businessId',
+        'displayName' => 'displayName',
         'creationDate' => 'creationDate',
         'variables' => 'variables'
     ];
@@ -296,6 +300,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         'priority' => 'setPriority',
         'tags' => 'setTags',
         'businessId' => 'setBusinessId',
+        'displayName' => 'setDisplayName',
         'creationDate' => 'setCreationDate',
         'variables' => 'setVariables'
     ];
@@ -327,6 +332,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         'priority' => 'getPriority',
         'tags' => 'getTags',
         'businessId' => 'getBusinessId',
+        'displayName' => 'getDisplayName',
         'creationDate' => 'getCreationDate',
         'variables' => 'getVariables'
     ];
@@ -399,6 +405,7 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
         $this->setIfExists('priority', $data ?? [], null);
         $this->setIfExists('tags', $data ?? [], null);
         $this->setIfExists('businessId', $data ?? [], null);
+        $this->setIfExists('displayName', $data ?? [], null);
         $this->setIfExists('creationDate', $data ?? [], null);
         $this->setIfExists('variables', $data ?? [], null);
     }
@@ -542,6 +549,13 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
 
         if (!is_null($this->container['businessId']) && (mb_strlen((string) $this->container['businessId']) < 1)) {
             $invalidProperties[] = "invalid value for 'businessId', the character length must be bigger than or equal to 1.";
+        }
+
+        if ($this->container['displayName'] === null && !$this->isNullableSetToNull('displayName')) {
+            $invalidProperties[] = "'displayName' is required";
+        }
+        if (!is_null($this->container['displayName']) && (mb_strlen($this->container['displayName']) > 256)) {
+            $invalidProperties[] = "invalid value for 'displayName', the character length must be smaller than or equal to 256.";
         }
 
         if ($this->container['creationDate'] === null) {
@@ -1267,6 +1281,49 @@ class UserTaskLookupResult implements ModelInterface, ArrayAccess, JsonSerializa
             unset($this->openAPIFieldsSet['businessId']);
         } else {
             $this->openAPIFieldsSet['businessId'] = true;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Gets displayName
+     *
+     * @return string|null
+     */
+    public function getDisplayName(): ?string
+    {
+        return $this->container['displayName'] ?? null;
+    }
+
+    /**
+     * Sets displayName
+     *
+     * @param string|null $displayName The display name of the user task, evaluated from the model when the user task was created. This is `null` when the model defines no display name or when its evaluation fails. An empty or failed evaluation leaves the field empty.
+     *
+     * @return $this
+     */
+    public function setDisplayName(?string $displayName): static
+    {
+        if (is_null($displayName)) {
+            array_push($this->openAPINullablesSetToNull, 'displayName');
+        } else {
+            $nullablesSetToNull = $this->getOpenAPINullablesSetToNull();
+            $index = array_search('displayName', $nullablesSetToNull);
+            if ($index !== FALSE) {
+                unset($nullablesSetToNull[$index]);
+                $this->setOpenAPINullablesSetToNull($nullablesSetToNull);
+            }
+        }
+        if (!is_null($displayName) && (mb_strlen($displayName) > 256)) {
+            throw new InvalidArgumentException('invalid length for $displayName when calling UserTaskLookupResult., must be smaller than or equal to 256.');
+        }
+
+        $this->container['displayName'] = $displayName;
+        if ($displayName === null) {
+            unset($this->openAPIFieldsSet['displayName']);
+        } else {
+            $this->openAPIFieldsSet['displayName'] = true;
         }
 
         return $this;
