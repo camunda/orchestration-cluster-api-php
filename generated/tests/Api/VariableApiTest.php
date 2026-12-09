@@ -82,6 +82,30 @@ class VariableApiTest extends TestCase
     }
 
     /**
+     * Test case for getVariableHistoryItem
+     *
+     * Get variable history item.
+     *
+     */
+    public function testGetVariableHistoryItem()
+    {
+        // TODO: implement
+        self::markTestIncomplete('Not implemented');
+    }
+
+    /**
+     * Test case for searchVariableHistory
+     *
+     * Search variable history.
+     *
+     */
+    public function testSearchVariableHistory()
+    {
+        // TODO: implement
+        self::markTestIncomplete('Not implemented');
+    }
+
+    /**
      * Test case for searchVariables
      *
      * Search variables.

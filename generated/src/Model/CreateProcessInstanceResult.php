@@ -507,7 +507,7 @@ class CreateProcessInstanceResult implements ModelInterface, ArrayAccess, JsonSe
     /**
      * Sets variables
      *
-     * @param array<string,mixed> $variables All the variables visible in the root scope.
+     * @param array<string,mixed> $variables The result variables of the process instance. Only filled when the request sets `awaitCompletion` to `true`; otherwise this is an empty object. Use `fetchVariables` to limit which variables are returned.
      *
      * @return $this
      */

@@ -11,12 +11,12 @@ All URIs are relative to http://localhost:8080/v2, except if the operation defin
 ## `listSecrets()`
 
 ```php
-listSecrets($body): \Camunda\Orchestration\Api\Model\SecretListResult
+listSecrets($secretListRequest): \Camunda\Orchestration\Api\Model\SecretListResult
 ```
 
 List secrets
 
-List the `camunda.secrets.*` references known for the caller's physical tenant.  Only references the caller holds `SECRET:READ` on are returned. This endpoint never returns secret values, only the reference names.  The references are read from the secret stores configured for the caller's physical tenant. A store may hold names outside the reference name charset (for example one containing a dot); those are omitted, since `/secrets/resolve` would reject them and no permission can be granted on them.  A returned reference is usable verbatim with `/secrets/resolve`. In a FEEL expression, however, a name that is not a bare identifier has to be backtick-escaped, since FEEL reads a bare dash as the minus operator: a listed `camunda.secrets.db-password` is written `` =camunda.secrets.`db-password` `` in a BPMN input mapping.
+List the `camunda.secrets.*` references known for the caller's physical tenant.  Only references the caller holds `SECRET:READ` on are returned. This endpoint never returns secret values, only the reference names.  The references are read from the secret stores configured for the caller's physical tenant. A store may hold names outside the reference name charset (for example one containing a dot); those are omitted, since `/secrets/resolve` would reject them and no permission can be granted on them.  A returned reference is usable verbatim with `/secrets/resolve`, although a secret that its store does not report as `ACTIVE` may fail to resolve there. In a FEEL expression, however, a name that is not a bare identifier has to be backtick-escaped, since FEEL reads a bare dash as the minus operator: a listed `camunda.secrets.db-password` is written `` =camunda.secrets.`db-password` `` in a BPMN input mapping.  Pass `filter.status` to list only the secrets in the matching states, either as a single status or with the advanced operators (`$in`, `$neq`, ...). A store that does not report states reports every secret as `ACTIVE`, so a filter that excludes `ACTIVE` returns nothing from it. The status filter does not widen access: a reference the caller may not read is never returned, with or without a filter.
 
 ### Example
 
@@ -40,10 +40,10 @@ $apiInstance = new Camunda\Orchestration\Api\Api\SecretApi(
     new GuzzleHttp\Client(),
     $config
 );
-$body = array('key' => new \stdClass); // object
+$secretListRequest = new \Camunda\Orchestration\Api\Model\SecretListRequest(); // \Camunda\Orchestration\Api\Model\SecretListRequest
 
 try {
-    $result = $apiInstance->listSecrets($body);
+    $result = $apiInstance->listSecrets($secretListRequest);
     print_r($result);
 } catch (Exception $e) {
     echo 'Exception when calling SecretApi->listSecrets: ', $e->getMessage(), PHP_EOL;
@@ -54,7 +54,7 @@ try {
 
 | Name | Type | Description  | Notes |
 | ------------- | ------------- | ------------- | ------------- |
-| **body** | **object**|  | [optional] |
+| **secretListRequest** | [**\Camunda\Orchestration\Api\Model\SecretListRequest**](../Model/SecretListRequest.md)|  | [optional] |
 
 ### Return type
 

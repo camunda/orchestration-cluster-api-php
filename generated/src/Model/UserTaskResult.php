@@ -59,6 +59,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static array $openAPITypes = [
         'name' => 'string',
+        'displayName' => 'string',
         'state' => '\Camunda\Orchestration\Api\Model\UserTaskStateEnum',
         'assignee' => 'string',
         'elementId' => '\Camunda\Orchestration\Semantic\ElementId',
@@ -93,6 +94,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static array $openAPIFormats = [
         'name' => null,
+        'displayName' => null,
         'state' => null,
         'assignee' => null,
         'elementId' => 'ElementId',
@@ -127,6 +129,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static array $openAPINullables = [
         'name' => true,
+        'displayName' => true,
         'state' => false,
         'assignee' => true,
         'elementId' => false,
@@ -254,6 +257,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static array $attributeMap = [
         'name' => 'name',
+        'displayName' => 'displayName',
         'state' => 'state',
         'assignee' => 'assignee',
         'elementId' => 'elementId',
@@ -288,6 +292,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static array $setters = [
         'name' => 'setName',
+        'displayName' => 'setDisplayName',
         'state' => 'setState',
         'assignee' => 'setAssignee',
         'elementId' => 'setElementId',
@@ -322,6 +327,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static array $getters = [
         'name' => 'getName',
+        'displayName' => 'getDisplayName',
         'state' => 'getState',
         'assignee' => 'getAssignee',
         'elementId' => 'getElementId',
@@ -397,6 +403,7 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
     public function __construct(?array $data = null)
     {
         $this->setIfExists('name', $data ?? [], null);
+        $this->setIfExists('displayName', $data ?? [], null);
         $this->setIfExists('state', $data ?? [], null);
         $this->setIfExists('assignee', $data ?? [], null);
         $this->setIfExists('elementId', $data ?? [], null);
@@ -465,6 +472,13 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
         if ($this->container['name'] === null && !$this->isNullableSetToNull('name')) {
             $invalidProperties[] = "'name' is required";
         }
+        if ($this->container['displayName'] === null && !$this->isNullableSetToNull('displayName')) {
+            $invalidProperties[] = "'displayName' is required";
+        }
+        if (!is_null($this->container['displayName']) && (mb_strlen($this->container['displayName']) > 256)) {
+            $invalidProperties[] = "invalid value for 'displayName', the character length must be smaller than or equal to 256.";
+        }
+
         if ($this->container['state'] === null) {
             $invalidProperties[] = "'state' can't be null";
         }
@@ -626,6 +640,49 @@ class UserTaskResult implements ModelInterface, ArrayAccess, JsonSerializable
             unset($this->openAPIFieldsSet['name']);
         } else {
             $this->openAPIFieldsSet['name'] = true;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Gets displayName
+     *
+     * @return string|null
+     */
+    public function getDisplayName(): ?string
+    {
+        return $this->container['displayName'] ?? null;
+    }
+
+    /**
+     * Sets displayName
+     *
+     * @param string|null $displayName The display name of the user task, evaluated from the model when the user task was created. This is `null` when the model defines no display name, when its evaluation fails, and for user tasks created before version 8.11. An empty or failed evaluation leaves the field empty.
+     *
+     * @return $this
+     */
+    public function setDisplayName(?string $displayName): static
+    {
+        if (is_null($displayName)) {
+            array_push($this->openAPINullablesSetToNull, 'displayName');
+        } else {
+            $nullablesSetToNull = $this->getOpenAPINullablesSetToNull();
+            $index = array_search('displayName', $nullablesSetToNull);
+            if ($index !== FALSE) {
+                unset($nullablesSetToNull[$index]);
+                $this->setOpenAPINullablesSetToNull($nullablesSetToNull);
+            }
+        }
+        if (!is_null($displayName) && (mb_strlen($displayName) > 256)) {
+            throw new InvalidArgumentException('invalid length for $displayName when calling UserTaskResult., must be smaller than or equal to 256.');
+        }
+
+        $this->container['displayName'] = $displayName;
+        if ($displayName === null) {
+            unset($this->openAPIFieldsSet['displayName']);
+        } else {
+            $this->openAPIFieldsSet['displayName'] = true;
         }
 
         return $this;

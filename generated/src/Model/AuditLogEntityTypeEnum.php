@@ -66,6 +66,8 @@ enum AuditLogEntityTypeEnum: string
     case VARIABLE = 'VARIABLE';
 
     case CLIENT = 'CLIENT';
+
+    case PROBE = 'PROBE';
 }
 
 

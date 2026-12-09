@@ -131,7 +131,7 @@ class SecretApi
      *
      * List secrets
      *
-     * @param  object|null $body body (optional)
+     * @param  \Camunda\Orchestration\Api\Model\SecretListRequest|null $secretListRequest secretListRequest (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['listSecrets'] to see the possible values for this operation
      *
      * @throws ApiException on non-2xx response or if the response body is not in the expected format
@@ -139,11 +139,11 @@ class SecretApi
      * @return \Camunda\Orchestration\Api\Model\SecretListResult|\Camunda\Orchestration\Api\Model\ProblemDetail
      */
     public function listSecrets(
-        ?array $body = null,
+        ?\Camunda\Orchestration\Api\Model\SecretListRequest $secretListRequest = null,
         string $contentType = self::contentTypes['listSecrets'][0]
     ): \Camunda\Orchestration\Api\Model\SecretListResult|\Camunda\Orchestration\Api\Model\ProblemDetail
     {
-        list($response) = $this->listSecretsWithHttpInfo($body, $contentType);
+        list($response) = $this->listSecretsWithHttpInfo($secretListRequest, $contentType);
         return $response;
     }
 
@@ -152,7 +152,7 @@ class SecretApi
      *
      * List secrets
      *
-     * @param  object|null $body (optional)
+     * @param  \Camunda\Orchestration\Api\Model\SecretListRequest|null $secretListRequest (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['listSecrets'] to see the possible values for this operation
      *
      * @throws ApiException on non-2xx response or if the response body is not in the expected format
@@ -160,11 +160,11 @@ class SecretApi
      * @return array{0: \Camunda\Orchestration\Api\Model\SecretListResult|\Camunda\Orchestration\Api\Model\ProblemDetail, 1: int, 2: array<string, string[]>} [response data, HTTP status code, HTTP response headers]
      */
     public function listSecretsWithHttpInfo(
-        ?array $body = null,
+        ?\Camunda\Orchestration\Api\Model\SecretListRequest $secretListRequest = null,
         string $contentType = self::contentTypes['listSecrets'][0]
     ): array
     {
-        $request = $this->listSecretsRequest($body, $contentType);
+        $request = $this->listSecretsRequest($secretListRequest, $contentType);
 
         try {
             $options = $this->createHttpClientOption();
@@ -312,18 +312,18 @@ class SecretApi
      *
      * List secrets
      *
-     * @param  object|null $body (optional)
+     * @param  \Camunda\Orchestration\Api\Model\SecretListRequest|null $secretListRequest (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['listSecrets'] to see the possible values for this operation
      *
      * @throws InvalidArgumentException
      * @return PromiseInterface
      */
     public function listSecretsAsync(
-        ?array $body = null,
+        ?\Camunda\Orchestration\Api\Model\SecretListRequest $secretListRequest = null,
         string $contentType = self::contentTypes['listSecrets'][0]
     ): PromiseInterface
     {
-        return $this->listSecretsAsyncWithHttpInfo($body, $contentType)
+        return $this->listSecretsAsyncWithHttpInfo($secretListRequest, $contentType)
             ->then(
                 function ($response) {
                     return $response[0];
@@ -336,19 +336,19 @@ class SecretApi
      *
      * List secrets
      *
-     * @param  object|null $body (optional)
+     * @param  \Camunda\Orchestration\Api\Model\SecretListRequest|null $secretListRequest (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['listSecrets'] to see the possible values for this operation
      *
      * @throws InvalidArgumentException
      * @return PromiseInterface
      */
     public function listSecretsAsyncWithHttpInfo(
-        ?array $body = null,
+        ?\Camunda\Orchestration\Api\Model\SecretListRequest $secretListRequest = null,
         string $contentType = self::contentTypes['listSecrets'][0]
     ): PromiseInterface
     {
         $returnType = '\Camunda\Orchestration\Api\Model\SecretListResult';
-        $request = $this->listSecretsRequest($body, $contentType);
+        $request = $this->listSecretsRequest($secretListRequest, $contentType);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -420,14 +420,14 @@ class SecretApi
     /**
      * Create request for operation 'listSecrets'
      *
-     * @param  object|null $body (optional)
+     * @param  \Camunda\Orchestration\Api\Model\SecretListRequest|null $secretListRequest (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['listSecrets'] to see the possible values for this operation
      *
      * @throws InvalidArgumentException
      * @return \GuzzleHttp\Psr7\Request
      */
     public function listSecretsRequest(
-        ?array $body = null,
+        ?\Camunda\Orchestration\Api\Model\SecretListRequest $secretListRequest = null,
         string $contentType = self::contentTypes['listSecrets'][0]
     ): Request
     {
@@ -450,16 +450,16 @@ class SecretApi
         );
 
         // for model (json/xml)
-        if (isset($body)) {
+        if (isset($secretListRequest)) {
             if (stripos($headers['Content-Type'], 'application/json') !== false) {
                 # if Content-Type contains "application/json", json_encode the body
                 try {
-                    $httpBody = json_encode(ObjectSerializer::sanitizeForSerialization($body), JSON_THROW_ON_ERROR);
+                    $httpBody = json_encode(ObjectSerializer::sanitizeForSerialization($secretListRequest), JSON_THROW_ON_ERROR);
                 } catch (\JsonException $e) {
                     throw new \InvalidArgumentException('json_encode error: ' . $e->getMessage(), 0, $e);
                 }
             } else {
-                $httpBody = $body;
+                $httpBody = $secretListRequest;
             }
         } elseif (count($formParams) > 0) {
             if ($multipart) {

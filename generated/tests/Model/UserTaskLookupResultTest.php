@@ -267,6 +267,15 @@ class UserTaskLookupResultTest extends TestCase
     }
 
     /**
+     * Test attribute "displayName"
+     */
+    public function testPropertyDisplayName()
+    {
+        // TODO: implement
+        self::markTestIncomplete('Not implemented');
+    }
+
+    /**
      * Test attribute "creationDate"
      */
     public function testPropertyCreationDate()

@@ -141,6 +141,15 @@ class UserTaskFilterTest extends TestCase
     }
 
     /**
+     * Test attribute "displayName"
+     */
+    public function testPropertyDisplayName()
+    {
+        // TODO: implement
+        self::markTestIncomplete('Not implemented');
+    }
+
+    /**
      * Test attribute "candidateGroup"
      */
     public function testPropertyCandidateGroup()
@@ -252,6 +261,15 @@ class UserTaskFilterTest extends TestCase
      * Test attribute "processInstanceKey"
      */
     public function testPropertyProcessInstanceKey()
+    {
+        // TODO: implement
+        self::markTestIncomplete('Not implemented');
+    }
+
+    /**
+     * Test attribute "rootProcessInstanceKey"
+     */
+    public function testPropertyRootProcessInstanceKey()
     {
         // TODO: implement
         self::markTestIncomplete('Not implemented');

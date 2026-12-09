@@ -889,7 +889,7 @@ class ElementInstanceApi
      * Search for incidents of a specific element instance
      *
      * @param  string $elementInstanceKey The unique key of the element instance to search incidents for. (required)
-     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery incidentSearchQuery (required)
+     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery|null $incidentSearchQuery incidentSearchQuery (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchElementInstanceIncidents'] to see the possible values for this operation
      *
      * @throws ApiException on non-2xx response or if the response body is not in the expected format
@@ -898,7 +898,7 @@ class ElementInstanceApi
      */
     public function searchElementInstanceIncidents(
         string $elementInstanceKey,
-        \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery,
+        ?\Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery = null,
         string $contentType = self::contentTypes['searchElementInstanceIncidents'][0]
     ): \Camunda\Orchestration\Api\Model\IncidentSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
     {
@@ -912,7 +912,7 @@ class ElementInstanceApi
      * Search for incidents of a specific element instance
      *
      * @param  string $elementInstanceKey The unique key of the element instance to search incidents for. (required)
-     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery (required)
+     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery|null $incidentSearchQuery (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchElementInstanceIncidents'] to see the possible values for this operation
      *
      * @throws ApiException on non-2xx response or if the response body is not in the expected format
@@ -921,7 +921,7 @@ class ElementInstanceApi
      */
     public function searchElementInstanceIncidentsWithHttpInfo(
         string $elementInstanceKey,
-        \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery,
+        ?\Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery = null,
         string $contentType = self::contentTypes['searchElementInstanceIncidents'][0]
     ): array
     {
@@ -1092,7 +1092,7 @@ class ElementInstanceApi
      * Search for incidents of a specific element instance
      *
      * @param  string $elementInstanceKey The unique key of the element instance to search incidents for. (required)
-     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery (required)
+     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery|null $incidentSearchQuery (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchElementInstanceIncidents'] to see the possible values for this operation
      *
      * @throws InvalidArgumentException
@@ -1100,7 +1100,7 @@ class ElementInstanceApi
      */
     public function searchElementInstanceIncidentsAsync(
         string $elementInstanceKey,
-        \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery,
+        ?\Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery = null,
         string $contentType = self::contentTypes['searchElementInstanceIncidents'][0]
     ): PromiseInterface
     {
@@ -1118,7 +1118,7 @@ class ElementInstanceApi
      * Search for incidents of a specific element instance
      *
      * @param  string $elementInstanceKey The unique key of the element instance to search incidents for. (required)
-     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery (required)
+     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery|null $incidentSearchQuery (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchElementInstanceIncidents'] to see the possible values for this operation
      *
      * @throws InvalidArgumentException
@@ -1126,7 +1126,7 @@ class ElementInstanceApi
      */
     public function searchElementInstanceIncidentsAsyncWithHttpInfo(
         string $elementInstanceKey,
-        \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery,
+        ?\Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery = null,
         string $contentType = self::contentTypes['searchElementInstanceIncidents'][0]
     ): PromiseInterface
     {
@@ -1204,7 +1204,7 @@ class ElementInstanceApi
      * Create request for operation 'searchElementInstanceIncidents'
      *
      * @param  string $elementInstanceKey The unique key of the element instance to search incidents for. (required)
-     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery (required)
+     * @param  \Camunda\Orchestration\Api\Model\IncidentSearchQuery|null $incidentSearchQuery (optional)
      * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchElementInstanceIncidents'] to see the possible values for this operation
      *
      * @throws InvalidArgumentException
@@ -1212,7 +1212,7 @@ class ElementInstanceApi
      */
     public function searchElementInstanceIncidentsRequest(
         string $elementInstanceKey,
-        \Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery,
+        ?\Camunda\Orchestration\Api\Model\IncidentSearchQuery $incidentSearchQuery = null,
         string $contentType = self::contentTypes['searchElementInstanceIncidents'][0]
     ): Request
     {
@@ -1220,12 +1220,6 @@ class ElementInstanceApi
         if ($elementInstanceKey === null || (is_array($elementInstanceKey) && count($elementInstanceKey) === 0)) {
             throw new InvalidArgumentException(
                 'Missing the required parameter $elementInstanceKey when calling searchElementInstanceIncidents'
-            );
-        }
-        // verify the required parameter 'incidentSearchQuery' is set
-        if ($incidentSearchQuery === null || (is_array($incidentSearchQuery) && count($incidentSearchQuery) === 0)) {
-            throw new InvalidArgumentException(
-                'Missing the required parameter $incidentSearchQuery when calling searchElementInstanceIncidents'
             );
         }
 

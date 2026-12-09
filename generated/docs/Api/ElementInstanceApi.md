@@ -190,7 +190,7 @@ try {
 | Name | Type | Description  | Notes |
 | ------------- | ------------- | ------------- | ------------- |
 | **elementInstanceKey** | **string**| The unique key of the element instance to search incidents for. | |
-| **incidentSearchQuery** | [**\Camunda\Orchestration\Api\Model\IncidentSearchQuery**](../Model/IncidentSearchQuery.md)|  | |
+| **incidentSearchQuery** | [**\Camunda\Orchestration\Api\Model\IncidentSearchQuery**](../Model/IncidentSearchQuery.md)|  | [optional] |
 
 ### Return type
 

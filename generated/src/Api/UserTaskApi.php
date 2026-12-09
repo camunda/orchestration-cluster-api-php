@@ -1694,7 +1694,7 @@ class UserTaskApi
     /**
      * Operation lookupUserTask
      *
-     * Look up an active user task (alpha)
+     * Look up an active user task
      *
      * @param  string $userTaskKey The key of the user task to look up. (required)
      * @param  \Camunda\Orchestration\Api\Model\UserTaskLookupRequest|null $userTaskLookupRequest userTaskLookupRequest (optional)
@@ -1717,7 +1717,7 @@ class UserTaskApi
     /**
      * Operation lookupUserTaskWithHttpInfo
      *
-     * Look up an active user task (alpha)
+     * Look up an active user task
      *
      * @param  string $userTaskKey The key of the user task to look up. (required)
      * @param  \Camunda\Orchestration\Api\Model\UserTaskLookupRequest|null $userTaskLookupRequest (optional)
@@ -1933,7 +1933,7 @@ class UserTaskApi
     /**
      * Operation lookupUserTaskAsync
      *
-     * Look up an active user task (alpha)
+     * Look up an active user task
      *
      * @param  string $userTaskKey The key of the user task to look up. (required)
      * @param  \Camunda\Orchestration\Api\Model\UserTaskLookupRequest|null $userTaskLookupRequest (optional)
@@ -1959,7 +1959,7 @@ class UserTaskApi
     /**
      * Operation lookupUserTaskAsyncWithHttpInfo
      *
-     * Look up an active user task (alpha)
+     * Look up an active user task
      *
      * @param  string $userTaskKey The key of the user task to look up. (required)
      * @param  \Camunda\Orchestration\Api\Model\UserTaskLookupRequest|null $userTaskLookupRequest (optional)
