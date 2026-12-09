@@ -87,6 +87,15 @@ class UserTaskResultTest extends TestCase
     }
 
     /**
+     * Test attribute "displayName"
+     */
+    public function testPropertyDisplayName()
+    {
+        // TODO: implement
+        self::markTestIncomplete('Not implemented');
+    }
+
+    /**
      * Test attribute "state"
      */
     public function testPropertyState()

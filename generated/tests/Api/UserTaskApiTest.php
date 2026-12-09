@@ -120,7 +120,7 @@ class UserTaskApiTest extends TestCase
     /**
      * Test case for lookupUserTask
      *
-     * Look up an active user task (alpha).
+     * Look up an active user task.
      *
      */
     public function testLookupUserTask()

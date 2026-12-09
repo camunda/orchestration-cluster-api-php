@@ -66,6 +66,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'priority' => '\Camunda\Orchestration\Api\Model\IntegerFilterProperty',
         'elementId' => '\Camunda\Orchestration\Semantic\ElementId',
         'name' => '\Camunda\Orchestration\Api\Model\StringFilterProperty',
+        'displayName' => '\Camunda\Orchestration\Api\Model\StringFilterProperty',
         'candidateGroup' => '\Camunda\Orchestration\Api\Model\StringFilterProperty',
         'candidateUser' => '\Camunda\Orchestration\Api\Model\StringFilterProperty',
         'tenantId' => '\Camunda\Orchestration\Api\Model\StringFilterProperty',
@@ -79,6 +80,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'userTaskKey' => '\Camunda\Orchestration\Semantic\UserTaskKey',
         'processDefinitionKey' => '\Camunda\Orchestration\Api\Model\ProcessDefinitionKeyFilterProperty',
         'processInstanceKey' => '\Camunda\Orchestration\Api\Model\ProcessInstanceKeyFilterProperty',
+        'rootProcessInstanceKey' => '\Camunda\Orchestration\Api\Model\ProcessInstanceKeyFilterProperty',
         'elementInstanceKey' => '\Camunda\Orchestration\Semantic\ElementInstanceKey',
         'tags' => 'string[]',
         'or' => '\Camunda\Orchestration\Api\Model\UserTaskFilterFields[]'
@@ -97,6 +99,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'priority' => null,
         'elementId' => 'ElementId',
         'name' => null,
+        'displayName' => null,
         'candidateGroup' => null,
         'candidateUser' => null,
         'tenantId' => null,
@@ -110,6 +113,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'userTaskKey' => null,
         'processDefinitionKey' => null,
         'processInstanceKey' => null,
+        'rootProcessInstanceKey' => null,
         'elementInstanceKey' => null,
         'tags' => 'Tag',
         'or' => null
@@ -128,6 +132,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'priority' => false,
         'elementId' => false,
         'name' => false,
+        'displayName' => false,
         'candidateGroup' => false,
         'candidateUser' => false,
         'tenantId' => false,
@@ -141,6 +146,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'userTaskKey' => false,
         'processDefinitionKey' => false,
         'processInstanceKey' => false,
+        'rootProcessInstanceKey' => false,
         'elementInstanceKey' => false,
         'tags' => false,
         'or' => false
@@ -252,6 +258,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'priority' => 'priority',
         'elementId' => 'elementId',
         'name' => 'name',
+        'displayName' => 'displayName',
         'candidateGroup' => 'candidateGroup',
         'candidateUser' => 'candidateUser',
         'tenantId' => 'tenantId',
@@ -265,6 +272,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'userTaskKey' => 'userTaskKey',
         'processDefinitionKey' => 'processDefinitionKey',
         'processInstanceKey' => 'processInstanceKey',
+        'rootProcessInstanceKey' => 'rootProcessInstanceKey',
         'elementInstanceKey' => 'elementInstanceKey',
         'tags' => 'tags',
         'or' => '$or'
@@ -283,6 +291,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'priority' => 'setPriority',
         'elementId' => 'setElementId',
         'name' => 'setName',
+        'displayName' => 'setDisplayName',
         'candidateGroup' => 'setCandidateGroup',
         'candidateUser' => 'setCandidateUser',
         'tenantId' => 'setTenantId',
@@ -296,6 +305,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'userTaskKey' => 'setUserTaskKey',
         'processDefinitionKey' => 'setProcessDefinitionKey',
         'processInstanceKey' => 'setProcessInstanceKey',
+        'rootProcessInstanceKey' => 'setRootProcessInstanceKey',
         'elementInstanceKey' => 'setElementInstanceKey',
         'tags' => 'setTags',
         'or' => 'setOr'
@@ -314,6 +324,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'priority' => 'getPriority',
         'elementId' => 'getElementId',
         'name' => 'getName',
+        'displayName' => 'getDisplayName',
         'candidateGroup' => 'getCandidateGroup',
         'candidateUser' => 'getCandidateUser',
         'tenantId' => 'getTenantId',
@@ -327,6 +338,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         'userTaskKey' => 'getUserTaskKey',
         'processDefinitionKey' => 'getProcessDefinitionKey',
         'processInstanceKey' => 'getProcessInstanceKey',
+        'rootProcessInstanceKey' => 'getRootProcessInstanceKey',
         'elementInstanceKey' => 'getElementInstanceKey',
         'tags' => 'getTags',
         'or' => 'getOr'
@@ -386,6 +398,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         $this->setIfExists('priority', $data ?? [], null);
         $this->setIfExists('elementId', $data ?? [], null);
         $this->setIfExists('name', $data ?? [], null);
+        $this->setIfExists('displayName', $data ?? [], null);
         $this->setIfExists('candidateGroup', $data ?? [], null);
         $this->setIfExists('candidateUser', $data ?? [], null);
         $this->setIfExists('tenantId', $data ?? [], null);
@@ -399,6 +412,7 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
         $this->setIfExists('userTaskKey', $data ?? [], null);
         $this->setIfExists('processDefinitionKey', $data ?? [], null);
         $this->setIfExists('processInstanceKey', $data ?? [], null);
+        $this->setIfExists('rootProcessInstanceKey', $data ?? [], null);
         $this->setIfExists('elementInstanceKey', $data ?? [], null);
         $this->setIfExists('tags', $data ?? [], null);
         $this->setIfExists('or', $data ?? [], null);
@@ -674,6 +688,38 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
             unset($this->openAPIFieldsSet['name']);
         } else {
             $this->openAPIFieldsSet['name'] = true;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Gets displayName
+     *
+     * @return string|\Camunda\Orchestration\Api\Model\AdvancedStringFilter|null
+     */
+    public function getDisplayName(): string|\Camunda\Orchestration\Api\Model\AdvancedStringFilter|null
+    {
+        return $this->container['displayName'] ?? null;
+    }
+
+    /**
+     * Sets displayName
+     *
+     * @param string|\Camunda\Orchestration\Api\Model\AdvancedStringFilter|null $displayName The display name of the user task. User tasks without a display name, because the model defines none or its evaluation failed, and user tasks created before version 8.11 have no value to match and cannot be found.
+     *
+     * @return $this
+     */
+    public function setDisplayName(string|\Camunda\Orchestration\Api\Model\AdvancedStringFilter|null $displayName): static
+    {
+        if (is_null($displayName)) {
+            throw new InvalidArgumentException('non-nullable displayName cannot be null');
+        }
+        $this->container['displayName'] = $displayName;
+        if ($displayName === null) {
+            unset($this->openAPIFieldsSet['displayName']);
+        } else {
+            $this->openAPIFieldsSet['displayName'] = true;
         }
 
         return $this;
@@ -1087,6 +1133,38 @@ class UserTaskFilter implements ModelInterface, ArrayAccess, JsonSerializable
             unset($this->openAPIFieldsSet['processInstanceKey']);
         } else {
             $this->openAPIFieldsSet['processInstanceKey'] = true;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Gets rootProcessInstanceKey
+     *
+     * @return string|\Camunda\Orchestration\Api\Model\AdvancedProcessInstanceKeyFilter|null
+     */
+    public function getRootProcessInstanceKey(): string|\Camunda\Orchestration\Api\Model\AdvancedProcessInstanceKeyFilter|null
+    {
+        return $this->container['rootProcessInstanceKey'] ?? null;
+    }
+
+    /**
+     * Sets rootProcessInstanceKey
+     *
+     * @param string|\Camunda\Orchestration\Api\Model\AdvancedProcessInstanceKeyFilter|null $rootProcessInstanceKey The key of the root process instance. The root process instance is the top-level ancestor in the process instance hierarchy. Filters user tasks belonging to a specific call hierarchy, including user tasks of called process instances. User tasks created before version 8.9 do not have a root process instance key and are not matched by this filter.
+     *
+     * @return $this
+     */
+    public function setRootProcessInstanceKey(string|\Camunda\Orchestration\Api\Model\AdvancedProcessInstanceKeyFilter|null $rootProcessInstanceKey): static
+    {
+        if (is_null($rootProcessInstanceKey)) {
+            throw new InvalidArgumentException('non-nullable rootProcessInstanceKey cannot be null');
+        }
+        $this->container['rootProcessInstanceKey'] = $rootProcessInstanceKey;
+        if ($rootProcessInstanceKey === null) {
+            unset($this->openAPIFieldsSet['rootProcessInstanceKey']);
+        } else {
+            $this->openAPIFieldsSet['rootProcessInstanceKey'] = true;
         }
 
         return $this;

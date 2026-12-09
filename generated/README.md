@@ -142,6 +142,7 @@ Class | Method | HTTP request | Description
 *BatchOperationApi* | [**searchBatchOperationItems**](docs/Api/BatchOperationApi.md#searchbatchoperationitems) | **POST** /batch-operation-items/search | Search batch operation items
 *BatchOperationApi* | [**searchBatchOperations**](docs/Api/BatchOperationApi.md#searchbatchoperations) | **POST** /batch-operations/search | Search batch operations
 *BatchOperationApi* | [**suspendBatchOperation**](docs/Api/BatchOperationApi.md#suspendbatchoperation) | **POST** /batch-operations/{batchOperationKey}/suspension | Suspend Batch operation
+*CaseApi* | [**searchCases**](docs/Api/CaseApi.md#searchcases) | **POST** /cases/search | Search cases
 *ClockApi* | [**addClock**](docs/Api/ClockApi.md#addclock) | **POST** /clock/add | Add time to internal clock
 *ClockApi* | [**getClock**](docs/Api/ClockApi.md#getclock) | **GET** /clock | Get internal clock
 *ClockApi* | [**pinClock**](docs/Api/ClockApi.md#pinclock) | **PUT** /clock | Pin internal clock (alpha)
@@ -240,6 +241,9 @@ Class | Method | HTTP request | Description
 *MessageApi* | [**publishMessage**](docs/Api/MessageApi.md#publishmessage) | **POST** /messages/publication | Publish message
 *MessageSubscriptionApi* | [**searchCorrelatedMessageSubscriptions**](docs/Api/MessageSubscriptionApi.md#searchcorrelatedmessagesubscriptions) | **POST** /correlated-message-subscriptions/search | Search correlated message subscriptions
 *MessageSubscriptionApi* | [**searchMessageSubscriptions**](docs/Api/MessageSubscriptionApi.md#searchmessagesubscriptions) | **POST** /message-subscriptions/search | Search message subscriptions
+*ProbeApi* | [**activateProbes**](docs/Api/ProbeApi.md#activateprobes) | **POST** /probes/activation | Activate probes (alpha)
+*ProbeApi* | [**answerProbe**](docs/Api/ProbeApi.md#answerprobe) | **POST** /probes/{probeKey}/answer | Answer probe (alpha)
+*ProbeApi* | [**createProbe**](docs/Api/ProbeApi.md#createprobe) | **POST** /probes | Create probe (alpha)
 *ProcessDefinitionApi* | [**getProcessDefinition**](docs/Api/ProcessDefinitionApi.md#getprocessdefinition) | **GET** /process-definitions/{processDefinitionKey} | Get process definition
 *ProcessDefinitionApi* | [**getProcessDefinitionInstanceStatistics**](docs/Api/ProcessDefinitionApi.md#getprocessdefinitioninstancestatistics) | **POST** /process-definitions/statistics/process-instances | Get process instance statistics
 *ProcessDefinitionApi* | [**getProcessDefinitionInstanceVersionStatistics**](docs/Api/ProcessDefinitionApi.md#getprocessdefinitioninstanceversionstatistics) | **POST** /process-definitions/statistics/process-instances-by-version | Get process instance statistics by version
@@ -337,7 +341,7 @@ Class | Method | HTTP request | Description
 *UserTaskApi* | [**completeUserTask**](docs/Api/UserTaskApi.md#completeusertask) | **POST** /user-tasks/{userTaskKey}/completion | Complete user task
 *UserTaskApi* | [**getUserTask**](docs/Api/UserTaskApi.md#getusertask) | **GET** /user-tasks/{userTaskKey} | Get user task
 *UserTaskApi* | [**getUserTaskForm**](docs/Api/UserTaskApi.md#getusertaskform) | **GET** /user-tasks/{userTaskKey}/form | Get user task form
-*UserTaskApi* | [**lookupUserTask**](docs/Api/UserTaskApi.md#lookupusertask) | **POST** /user-tasks/{userTaskKey}/lookup | Look up an active user task (alpha)
+*UserTaskApi* | [**lookupUserTask**](docs/Api/UserTaskApi.md#lookupusertask) | **POST** /user-tasks/{userTaskKey}/lookup | Look up an active user task
 *UserTaskApi* | [**searchUserTaskAuditLogs**](docs/Api/UserTaskApi.md#searchusertaskauditlogs) | **POST** /user-tasks/{userTaskKey}/audit-logs/search | Search user task audit logs
 *UserTaskApi* | [**searchUserTaskEffectiveVariables**](docs/Api/UserTaskApi.md#searchusertaskeffectivevariables) | **POST** /user-tasks/{userTaskKey}/effective-variables/search | Search user task effective variables
 *UserTaskApi* | [**searchUserTaskVariables**](docs/Api/UserTaskApi.md#searchusertaskvariables) | **POST** /user-tasks/{userTaskKey}/variables/search | Search user task variables
@@ -345,11 +349,14 @@ Class | Method | HTTP request | Description
 *UserTaskApi* | [**unassignUserTask**](docs/Api/UserTaskApi.md#unassignusertask) | **DELETE** /user-tasks/{userTaskKey}/assignee | Unassign user task
 *UserTaskApi* | [**updateUserTask**](docs/Api/UserTaskApi.md#updateusertask) | **PATCH** /user-tasks/{userTaskKey} | Update user task
 *VariableApi* | [**getVariable**](docs/Api/VariableApi.md#getvariable) | **GET** /variables/{variableKey} | Get variable
+*VariableApi* | [**getVariableHistoryItem**](docs/Api/VariableApi.md#getvariablehistoryitem) | **GET** /variables/history/{variableHistoryItemKey} | Get variable history item
+*VariableApi* | [**searchVariableHistory**](docs/Api/VariableApi.md#searchvariablehistory) | **POST** /variables/history/search | Search variable history
 *VariableApi* | [**searchVariables**](docs/Api/VariableApi.md#searchvariables) | **POST** /variables/search | Search variables
 
 ## Models
 
 - [ActivatedJobResult](docs/Model/ActivatedJobResult.md)
+- [ActivatedProbeResult](docs/Model/ActivatedProbeResult.md)
 - [AdHocSubProcessActivateActivitiesInstruction](docs/Model/AdHocSubProcessActivateActivitiesInstruction.md)
 - [AdHocSubProcessActivateActivityReference](docs/Model/AdHocSubProcessActivateActivityReference.md)
 - [AdvancedActorTypeFilter](docs/Model/AdvancedActorTypeFilter.md)
@@ -365,6 +372,9 @@ Class | Method | HTTP request | Description
 - [AdvancedBatchOperationItemStateFilter](docs/Model/AdvancedBatchOperationItemStateFilter.md)
 - [AdvancedBatchOperationStateFilter](docs/Model/AdvancedBatchOperationStateFilter.md)
 - [AdvancedBatchOperationTypeFilter](docs/Model/AdvancedBatchOperationTypeFilter.md)
+- [AdvancedCaseKeyFilter](docs/Model/AdvancedCaseKeyFilter.md)
+- [AdvancedCaseStageStateFilter](docs/Model/AdvancedCaseStageStateFilter.md)
+- [AdvancedCaseStateFilter](docs/Model/AdvancedCaseStateFilter.md)
 - [AdvancedCategoryFilter](docs/Model/AdvancedCategoryFilter.md)
 - [AdvancedClusterVariableKindFilter](docs/Model/AdvancedClusterVariableKindFilter.md)
 - [AdvancedClusterVariableScopeFilter](docs/Model/AdvancedClusterVariableScopeFilter.md)
@@ -403,8 +413,13 @@ Class | Method | HTTP request | Description
 - [AdvancedResourceKeyFilter](docs/Model/AdvancedResourceKeyFilter.md)
 - [AdvancedResultFilter](docs/Model/AdvancedResultFilter.md)
 - [AdvancedScopeKeyFilter](docs/Model/AdvancedScopeKeyFilter.md)
+- [AdvancedSecretStatusFilter](docs/Model/AdvancedSecretStatusFilter.md)
 - [AdvancedStringFilter](docs/Model/AdvancedStringFilter.md)
 - [AdvancedUserTaskStateFilter](docs/Model/AdvancedUserTaskStateFilter.md)
+- [AdvancedVariableHistoryItemActorTypeFilter](docs/Model/AdvancedVariableHistoryItemActorTypeFilter.md)
+- [AdvancedVariableHistoryItemKeyFilter](docs/Model/AdvancedVariableHistoryItemKeyFilter.md)
+- [AdvancedVariableHistoryItemOperationTypeFilter](docs/Model/AdvancedVariableHistoryItemOperationTypeFilter.md)
+- [AdvancedVariableHistoryItemVariableOperationTypeFilter](docs/Model/AdvancedVariableHistoryItemVariableOperationTypeFilter.md)
 - [AdvancedVariableKeyFilter](docs/Model/AdvancedVariableKeyFilter.md)
 - [AdvancedWaitStateElementTypeFilter](docs/Model/AdvancedWaitStateElementTypeFilter.md)
 - [AdvancedWaitStateTypeFilter](docs/Model/AdvancedWaitStateTypeFilter.md)
@@ -506,6 +521,18 @@ Class | Method | HTTP request | Description
 - [BrokerInfo](docs/Model/BrokerInfo.md)
 - [CamundaUserResult](docs/Model/CamundaUserResult.md)
 - [CancelProcessInstanceRequest](docs/Model/CancelProcessInstanceRequest.md)
+- [CaseFilter](docs/Model/CaseFilter.md)
+- [CaseKeyFilterProperty](docs/Model/CaseKeyFilterProperty.md)
+- [CaseResult](docs/Model/CaseResult.md)
+- [CaseSearchQuery](docs/Model/CaseSearchQuery.md)
+- [CaseSearchQueryResult](docs/Model/CaseSearchQueryResult.md)
+- [CaseSearchQuerySortRequest](docs/Model/CaseSearchQuerySortRequest.md)
+- [CaseStageFilter](docs/Model/CaseStageFilter.md)
+- [CaseStageResult](docs/Model/CaseStageResult.md)
+- [CaseStageStateEnum](docs/Model/CaseStageStateEnum.md)
+- [CaseStageStateFilterProperty](docs/Model/CaseStageStateFilterProperty.md)
+- [CaseStateEnum](docs/Model/CaseStateEnum.md)
+- [CaseStateFilterProperty](docs/Model/CaseStateFilterProperty.md)
 - [CategoryFilterProperty](docs/Model/CategoryFilterProperty.md)
 - [Changeset](docs/Model/Changeset.md)
 - [CheckpointType](docs/Model/CheckpointType.md)
@@ -797,6 +824,17 @@ Class | Method | HTTP request | Description
 - [PermissionTypeEnum](docs/Model/PermissionTypeEnum.md)
 - [PhysicalTenantBrokerTopology](docs/Model/PhysicalTenantBrokerTopology.md)
 - [PhysicalTenantTopology](docs/Model/PhysicalTenantTopology.md)
+- [ProbeActivationRequest](docs/Model/ProbeActivationRequest.md)
+- [ProbeActivationResult](docs/Model/ProbeActivationResult.md)
+- [ProbeAnswerRequest](docs/Model/ProbeAnswerRequest.md)
+- [ProbeCreationRequest](docs/Model/ProbeCreationRequest.md)
+- [ProbeErrorAnswerRequest](docs/Model/ProbeErrorAnswerRequest.md)
+- [ProbeErrorResult](docs/Model/ProbeErrorResult.md)
+- [ProbeOkAnswerRequest](docs/Model/ProbeOkAnswerRequest.md)
+- [ProbeOkResult](docs/Model/ProbeOkResult.md)
+- [ProbeResult](docs/Model/ProbeResult.md)
+- [ProbeUnsupportedAnswerRequest](docs/Model/ProbeUnsupportedAnswerRequest.md)
+- [ProbeUnsupportedResult](docs/Model/ProbeUnsupportedResult.md)
 - [ProblemDetail](docs/Model/ProblemDetail.md)
 - [ProcessDefinitionElementStatisticsQuery](docs/Model/ProcessDefinitionElementStatisticsQuery.md)
 - [ProcessDefinitionElementStatisticsQueryResult](docs/Model/ProcessDefinitionElementStatisticsQueryResult.md)
@@ -922,10 +960,14 @@ Class | Method | HTTP request | Description
 - [SearchQueryRequest](docs/Model/SearchQueryRequest.md)
 - [SearchQueryResponse](docs/Model/SearchQueryResponse.md)
 - [SecretErrorCode](docs/Model/SecretErrorCode.md)
+- [SecretListFilter](docs/Model/SecretListFilter.md)
+- [SecretListRequest](docs/Model/SecretListRequest.md)
 - [SecretListResult](docs/Model/SecretListResult.md)
 - [SecretResolutionError](docs/Model/SecretResolutionError.md)
 - [SecretResolveRequest](docs/Model/SecretResolveRequest.md)
 - [SecretResolveResult](docs/Model/SecretResolveResult.md)
+- [SecretStatusEnum](docs/Model/SecretStatusEnum.md)
+- [SecretStatusFilterProperty](docs/Model/SecretStatusFilterProperty.md)
 - [SetVariableRequest](docs/Model/SetVariableRequest.md)
 - [SignalBroadcastRequest](docs/Model/SignalBroadcastRequest.md)
 - [SignalBroadcastResult](docs/Model/SignalBroadcastResult.md)
@@ -1007,6 +1049,20 @@ Class | Method | HTTP request | Description
 - [UserUpdateRequest](docs/Model/UserUpdateRequest.md)
 - [UserUpdateResult](docs/Model/UserUpdateResult.md)
 - [VariableFilter](docs/Model/VariableFilter.md)
+- [VariableHistoryItemActorTypeEnum](docs/Model/VariableHistoryItemActorTypeEnum.md)
+- [VariableHistoryItemActorTypeFilterProperty](docs/Model/VariableHistoryItemActorTypeFilterProperty.md)
+- [VariableHistoryItemFilter](docs/Model/VariableHistoryItemFilter.md)
+- [VariableHistoryItemKeyFilterProperty](docs/Model/VariableHistoryItemKeyFilterProperty.md)
+- [VariableHistoryItemOperationTypeEnum](docs/Model/VariableHistoryItemOperationTypeEnum.md)
+- [VariableHistoryItemOperationTypeFilterProperty](docs/Model/VariableHistoryItemOperationTypeFilterProperty.md)
+- [VariableHistoryItemResult](docs/Model/VariableHistoryItemResult.md)
+- [VariableHistoryItemResultBase](docs/Model/VariableHistoryItemResultBase.md)
+- [VariableHistoryItemSearchQuery](docs/Model/VariableHistoryItemSearchQuery.md)
+- [VariableHistoryItemSearchQueryResult](docs/Model/VariableHistoryItemSearchQueryResult.md)
+- [VariableHistoryItemSearchQuerySortRequest](docs/Model/VariableHistoryItemSearchQuerySortRequest.md)
+- [VariableHistoryItemSearchResult](docs/Model/VariableHistoryItemSearchResult.md)
+- [VariableHistoryItemVariableOperationTypeEnum](docs/Model/VariableHistoryItemVariableOperationTypeEnum.md)
+- [VariableHistoryItemVariableOperationTypeFilterProperty](docs/Model/VariableHistoryItemVariableOperationTypeFilterProperty.md)
 - [VariableKeyFilterProperty](docs/Model/VariableKeyFilterProperty.md)
 - [VariableResult](docs/Model/VariableResult.md)
 - [VariableResultBase](docs/Model/VariableResultBase.md)

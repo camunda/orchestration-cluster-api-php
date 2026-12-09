@@ -308,7 +308,7 @@ class TakeRuntimeBackupRequest implements ModelInterface, ArrayAccess, JsonSeria
     /**
      * Sets backupId
      *
-     * @param int|null $backupId The id of the backup to take. Must be omitted if continuous backups and/or a backup or checkpoint schedule is enabled for the physical tenant.
+     * @param int|null $backupId The id of the backup to take. Must be omitted if continuous backups and/or a backup or checkpoint schedule is enabled for the physical tenant. Required for physical tenants with an Elasticsearch or OpenSearch secondary storage, even with continuous backups enabled.
      *
      * @return $this
      */

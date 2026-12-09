@@ -11,6 +11,7 @@ Name | Type | Description | Notes
 **priority** | [**\Camunda\Orchestration\Api\Model\IntegerFilterProperty**](IntegerFilterProperty.md) | The priority of the user task. | [optional]
 **elementId** | **string** | The element ID of the user task. | [optional]
 **name** | [**\Camunda\Orchestration\Api\Model\StringFilterProperty**](StringFilterProperty.md) | The task name. This only works for data created with 8.8 and onwards. Instances from prior versions don&#39;t contain this data and cannot be found. | [optional]
+**displayName** | [**\Camunda\Orchestration\Api\Model\StringFilterProperty**](StringFilterProperty.md) | The display name of the user task. User tasks without a display name, because the model defines none or its evaluation failed, and user tasks created before version 8.11 have no value to match and cannot be found. | [optional]
 **candidateGroup** | [**\Camunda\Orchestration\Api\Model\StringFilterProperty**](StringFilterProperty.md) | The candidate group for this user task. | [optional]
 **candidateUser** | [**\Camunda\Orchestration\Api\Model\StringFilterProperty**](StringFilterProperty.md) | The candidate user for this user task. | [optional]
 **tenantId** | [**\Camunda\Orchestration\Api\Model\StringFilterProperty**](StringFilterProperty.md) | Tenant ID of this user task. | [optional]
@@ -24,6 +25,7 @@ Name | Type | Description | Notes
 **userTaskKey** | **string** | The key for this user task. | [optional]
 **processDefinitionKey** | [**\Camunda\Orchestration\Api\Model\ProcessDefinitionKeyFilterProperty**](ProcessDefinitionKeyFilterProperty.md) | The key of the process definition. | [optional]
 **processInstanceKey** | [**\Camunda\Orchestration\Api\Model\ProcessInstanceKeyFilterProperty**](ProcessInstanceKeyFilterProperty.md) | The key of the process instance. | [optional]
+**rootProcessInstanceKey** | [**\Camunda\Orchestration\Api\Model\ProcessInstanceKeyFilterProperty**](ProcessInstanceKeyFilterProperty.md) | The key of the root process instance. The root process instance is the top-level ancestor in the process instance hierarchy. Filters user tasks belonging to a specific call hierarchy, including user tasks of called process instances. User tasks created before version 8.9 do not have a root process instance key and are not matched by this filter. | [optional]
 **elementInstanceKey** | **string** | The key of the element instance. | [optional]
 **tags** | **string[]** | List of tags. Tags need to start with a letter; then alphanumerics, &#x60;_&#x60;, &#x60;-&#x60;, &#x60;:&#x60;, or &#x60;.&#x60;; length ≤ 100. | [optional]
 

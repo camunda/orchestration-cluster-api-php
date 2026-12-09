@@ -8,7 +8,7 @@ All URIs are relative to http://localhost:8080/v2, except if the operation defin
 | [**completeUserTask()**](UserTaskApi.md#completeUserTask) | **POST** /user-tasks/{userTaskKey}/completion | Complete user task |
 | [**getUserTask()**](UserTaskApi.md#getUserTask) | **GET** /user-tasks/{userTaskKey} | Get user task |
 | [**getUserTaskForm()**](UserTaskApi.md#getUserTaskForm) | **GET** /user-tasks/{userTaskKey}/form | Get user task form |
-| [**lookupUserTask()**](UserTaskApi.md#lookupUserTask) | **POST** /user-tasks/{userTaskKey}/lookup | Look up an active user task (alpha) |
+| [**lookupUserTask()**](UserTaskApi.md#lookupUserTask) | **POST** /user-tasks/{userTaskKey}/lookup | Look up an active user task |
 | [**searchUserTaskAuditLogs()**](UserTaskApi.md#searchUserTaskAuditLogs) | **POST** /user-tasks/{userTaskKey}/audit-logs/search | Search user task audit logs |
 | [**searchUserTaskEffectiveVariables()**](UserTaskApi.md#searchUserTaskEffectiveVariables) | **POST** /user-tasks/{userTaskKey}/effective-variables/search | Search user task effective variables |
 | [**searchUserTaskVariables()**](UserTaskApi.md#searchUserTaskVariables) | **POST** /user-tasks/{userTaskKey}/variables/search | Search user task variables |
@@ -285,9 +285,9 @@ try {
 lookupUserTask($userTaskKey, $userTaskLookupRequest): \Camunda\Orchestration\Api\Model\UserTaskLookupResult
 ```
 
-Look up an active user task (alpha)
+Look up an active user task
 
-Returns an active user task together with the variables visible to it, read from the engine's state instead of secondary storage. The task and its variables are read at the same point in processing, so they are consistent with each other and with any command the engine has already processed, for example the completion of a previous task.  The response includes the task's lifecycle `state`. Use it to interpret the returned values: while a change to the task is in progress, the task fields and variables are the ones from before the change, and `state` names the pending change. For example, with `ASSIGNING` the returned `assignee` is still the previous one, because task listeners can deny the new assignment; with `COMPLETING` the variables don't include the ones sent with the completion yet.  Only active tasks can be looked up. The lookup returns 404 when the task doesn't exist, when it was already completed or canceled (use the user task search for those), or when it belongs to a tenant the caller isn't assigned to. It returns 409 when the task's process instance is banned: an instance that hit an unrecoverable error and can only be canceled.  Each lookup is processed by the engine. Use it when a task is opened, not for polling.  This endpoint is an alpha feature and may be subject to change in future releases.
+Returns an active user task together with the variables visible to it, read from the engine's state instead of secondary storage. The task and its variables are read at the same point in processing, so they are consistent with each other and with any command the engine has already processed, for example the completion of a previous task.  The response includes the task's lifecycle `state`. Use it to interpret the returned values: while a change to the task is in progress, the task fields and variables are the ones from before the change, and `state` names the pending change. For example, with `ASSIGNING` the returned `assignee` is still the previous one, because task listeners can deny the new assignment; with `COMPLETING` the variables don't include the ones sent with the completion yet.  Only active tasks can be looked up. The lookup returns 404 when the task doesn't exist, when it was already completed or canceled (use the user task search for those), or when it belongs to a tenant the caller isn't assigned to. It returns 409 when the task's process instance is banned: an instance that hit an unrecoverable error and can only be canceled.  Each lookup is processed by the engine. Use it when a task is opened, not for polling.
 
 ### Example
 

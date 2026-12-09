@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **name** | **string** | The name for this user task. |
+**displayName** | **string** | The display name of the user task, evaluated from the model when the user task was created. This is &#x60;null&#x60; when the model defines no display name, when its evaluation fails, and for user tasks created before version 8.11. An empty or failed evaluation leaves the field empty. |
 **state** | [**\Camunda\Orchestration\Api\Model\UserTaskStateEnum**](UserTaskStateEnum.md) |  |
 **assignee** | **string** | The assignee of the user task. |
 **elementId** | **string** | The element ID of the user task. |

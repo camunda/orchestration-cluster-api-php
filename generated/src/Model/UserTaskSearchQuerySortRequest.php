@@ -244,6 +244,7 @@ class UserTaskSearchQuerySortRequest implements ModelInterface, ArrayAccess, Jso
     public const FIELD_PRIORITY = 'priority';
     public const FIELD_NAME = 'name';
     public const FIELD_BUSINESS_ID = 'businessId';
+    public const FIELD_DISPLAY_NAME = 'displayName';
 
     /**
      * Gets allowable values of the enum
@@ -260,6 +261,7 @@ class UserTaskSearchQuerySortRequest implements ModelInterface, ArrayAccess, Jso
             self::FIELD_PRIORITY,
             self::FIELD_NAME,
             self::FIELD_BUSINESS_ID,
+            self::FIELD_DISPLAY_NAME,
         ];
     }
 

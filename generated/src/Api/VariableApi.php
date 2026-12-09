@@ -75,6 +75,12 @@ class VariableApi
         'getVariable' => [
             'application/json',
         ],
+        'getVariableHistoryItem' => [
+            'application/json',
+        ],
+        'searchVariableHistory' => [
+            'application/json',
+        ],
         'searchVariables' => [
             'application/json',
         ],
@@ -506,6 +512,805 @@ class VariableApi
         $query = ObjectSerializer::buildQuery($queryParams);
         return new Request(
             'GET',
+            $operationHost . $resourcePath . ($query ? "?{$query}" : ''),
+            $headers,
+            $httpBody
+        );
+    }
+
+    /**
+     * Operation getVariableHistoryItem
+     *
+     * Get variable history item
+     *
+     * @param  string $variableHistoryItemKey The key of the variable history item. (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['getVariableHistoryItem'] to see the possible values for this operation
+     *
+     * @throws ApiException on non-2xx response or if the response body is not in the expected format
+     * @throws InvalidArgumentException
+     * @return \Camunda\Orchestration\Api\Model\VariableHistoryItemResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function getVariableHistoryItem(
+        string $variableHistoryItemKey,
+        string $contentType = self::contentTypes['getVariableHistoryItem'][0]
+    ): \Camunda\Orchestration\Api\Model\VariableHistoryItemResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        list($response) = $this->getVariableHistoryItemWithHttpInfo($variableHistoryItemKey, $contentType);
+        return $response;
+    }
+
+    /**
+     * Operation getVariableHistoryItemWithHttpInfo
+     *
+     * Get variable history item
+     *
+     * @param  string $variableHistoryItemKey The key of the variable history item. (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['getVariableHistoryItem'] to see the possible values for this operation
+     *
+     * @throws ApiException on non-2xx response or if the response body is not in the expected format
+     * @throws InvalidArgumentException
+     * @return array{0: \Camunda\Orchestration\Api\Model\VariableHistoryItemResult|\Camunda\Orchestration\Api\Model\ProblemDetail, 1: int, 2: array<string, string[]>} [response data, HTTP status code, HTTP response headers]
+     */
+    public function getVariableHistoryItemWithHttpInfo(
+        string $variableHistoryItemKey,
+        string $contentType = self::contentTypes['getVariableHistoryItem'][0]
+    ): array
+    {
+        $request = $this->getVariableHistoryItemRequest($variableHistoryItemKey, $contentType);
+
+        try {
+            $options = $this->createHttpClientOption();
+            try {
+                $response = $this->client->send($request, $options);
+            } catch (RequestException $e) {
+                throw new ApiException(
+                    "[{$e->getCode()}] {$e->getMessage()}",
+                    (int) $e->getCode(),
+                    $e->getResponse() ? $e->getResponse()->getHeaders() : null,
+                    $e->getResponse() ? (string) $e->getResponse()->getBody() : null
+                );
+            } catch (ConnectException $e) {
+                throw new ApiException(
+                    "[{$e->getCode()}] {$e->getMessage()}",
+                    (int) $e->getCode(),
+                    null,
+                    null
+                );
+            }
+
+            $statusCode = $response->getStatusCode();
+
+            switch($statusCode) {
+                case 200:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\VariableHistoryItemResult',
+                        $request,
+                        $response,
+                    );
+                case 400:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 401:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 403:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 404:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 500:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+            }
+
+            if ($statusCode < 200 || $statusCode > 299) {
+                throw new ApiException(
+                    sprintf(
+                        '[%d] Error connecting to the API (%s)',
+                        $statusCode,
+                        (string) $request->getUri()
+                    ),
+                    $statusCode,
+                    $response->getHeaders(),
+                    (string) $response->getBody()
+                );
+            }
+
+            return $this->handleResponseWithDataType(
+                '\Camunda\Orchestration\Api\Model\VariableHistoryItemResult',
+                $request,
+                $response,
+            );
+        } catch (ApiException $e) {
+            switch ($e->getCode()) {
+                case 200:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\VariableHistoryItemResult',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 400:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 401:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 403:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 404:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 500:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+            }
+        
+            throw $e;
+        }
+    }
+
+    /**
+     * Operation getVariableHistoryItemAsync
+     *
+     * Get variable history item
+     *
+     * @param  string $variableHistoryItemKey The key of the variable history item. (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['getVariableHistoryItem'] to see the possible values for this operation
+     *
+     * @throws InvalidArgumentException
+     * @return PromiseInterface
+     */
+    public function getVariableHistoryItemAsync(
+        string $variableHistoryItemKey,
+        string $contentType = self::contentTypes['getVariableHistoryItem'][0]
+    ): PromiseInterface
+    {
+        return $this->getVariableHistoryItemAsyncWithHttpInfo($variableHistoryItemKey, $contentType)
+            ->then(
+                function ($response) {
+                    return $response[0];
+                }
+            );
+    }
+
+    /**
+     * Operation getVariableHistoryItemAsyncWithHttpInfo
+     *
+     * Get variable history item
+     *
+     * @param  string $variableHistoryItemKey The key of the variable history item. (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['getVariableHistoryItem'] to see the possible values for this operation
+     *
+     * @throws InvalidArgumentException
+     * @return PromiseInterface
+     */
+    public function getVariableHistoryItemAsyncWithHttpInfo(
+        string $variableHistoryItemKey,
+        string $contentType = self::contentTypes['getVariableHistoryItem'][0]
+    ): PromiseInterface
+    {
+        $returnType = '\Camunda\Orchestration\Api\Model\VariableHistoryItemResult';
+        $request = $this->getVariableHistoryItemRequest($variableHistoryItemKey, $contentType);
+
+        return $this->client
+            ->sendAsync($request, $this->createHttpClientOption())
+            ->then(
+                function ($response) use ($returnType) {
+                    $statusCode = $response->getStatusCode();
+                    if ($statusCode < 200 || $statusCode > 299) {
+                        $responseBody = (string) $response->getBody();
+                        $apiException = new ApiException(
+                            sprintf(
+                                '[%d] Error connecting to the API',
+                                $statusCode
+                            ),
+                            $statusCode,
+                            $response->getHeaders(),
+                            $responseBody
+                        );
+                        try {
+                            $apiException->setResponseObject(
+                                ObjectSerializer::deserialize(
+                                    json_decode($responseBody),
+                                    '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                                    []
+                                )
+                            );
+                        } catch (\Throwable) {
+                            // Non-problem error bodies stay available via getResponseBody().
+                        }
+                        throw $apiException;
+                    }
+
+                    if (in_array($returnType, ['\SplFileObject', '\Psr\Http\Message\StreamInterface'])) {
+                        $content = $response->getBody(); //stream goes to serializer
+                    } else {
+                        $content = (string) $response->getBody();
+                        if ($returnType !== 'string') {
+                            $content = json_decode($content);
+                        }
+                    }
+
+                    return [
+                        ObjectSerializer::deserialize($content, $returnType, []),
+                        $response->getStatusCode(),
+                        $response->getHeaders()
+                    ];
+                },
+                function ($exception) {
+                    if (!$exception instanceof \GuzzleHttp\Exception\RequestException || $exception->getResponse() === null) {
+                        // Not a response-bearing HTTP failure (transport error, or an
+                        // ApiException raised by SDK middleware): propagate unchanged.
+                        throw $exception;
+                    }
+                    $response = $exception->getResponse();
+                    $statusCode = $response->getStatusCode();
+                    throw new ApiException(
+                        sprintf(
+                            '[%d] Error connecting to the API (%s)',
+                            $statusCode,
+                            $exception->getRequest()->getUri()
+                        ),
+                        $statusCode,
+                        $response->getHeaders(),
+                        (string) $response->getBody()
+                    );
+                }
+            );
+    }
+
+    /**
+     * Create request for operation 'getVariableHistoryItem'
+     *
+     * @param  string $variableHistoryItemKey The key of the variable history item. (required)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['getVariableHistoryItem'] to see the possible values for this operation
+     *
+     * @throws InvalidArgumentException
+     * @return \GuzzleHttp\Psr7\Request
+     */
+    public function getVariableHistoryItemRequest(
+        string $variableHistoryItemKey,
+        string $contentType = self::contentTypes['getVariableHistoryItem'][0]
+    ): Request
+    {
+        // verify the required parameter 'variableHistoryItemKey' is set
+        if ($variableHistoryItemKey === null || (is_array($variableHistoryItemKey) && count($variableHistoryItemKey) === 0)) {
+            throw new InvalidArgumentException(
+                'Missing the required parameter $variableHistoryItemKey when calling getVariableHistoryItem'
+            );
+        }
+
+        $resourcePath = '/variables/history/{variableHistoryItemKey}';
+        $queryParams = [];
+        $headerParams = [];
+        $httpBody = '';
+        $multipart = false;
+
+
+
+        // path params
+        if ($variableHistoryItemKey !== null) {
+            $resourcePath = str_replace(
+                '{variableHistoryItemKey}',
+                ObjectSerializer::toPathValue($variableHistoryItemKey),
+                $resourcePath
+            );
+        }
+
+
+        $headers = $this->headerSelector->selectHeaders(
+            ['application/json', 'application/problem+json', ],
+            $contentType,
+            $multipart
+        );
+
+
+        // this endpoint requires HTTP basic authentication
+        if (!empty($this->config->getUsername()) || !(empty($this->config->getPassword()))) {
+            $headers['Authorization'] = 'Basic ' . base64_encode($this->config->getUsername() . ":" . $this->config->getPassword());
+        }
+
+        // this endpoint requires Bearer (JWT) authentication (access token)
+        if (!empty($this->config->getAccessToken())) {
+            $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
+        }
+
+        $defaultHeaders = [];
+        if ($this->config->getUserAgent()) {
+            $defaultHeaders['User-Agent'] = $this->config->getUserAgent();
+        }
+
+        $headers = array_merge(
+            $defaultHeaders,
+            $headerParams,
+            $headers
+        );
+
+        $operationHost = $this->config->getHost();
+        $query = ObjectSerializer::buildQuery($queryParams);
+        return new Request(
+            'GET',
+            $operationHost . $resourcePath . ($query ? "?{$query}" : ''),
+            $headers,
+            $httpBody
+        );
+    }
+
+    /**
+     * Operation searchVariableHistory
+     *
+     * Search variable history
+     *
+     * @param  bool|null $truncateValues When true (default), long variable values in the response are truncated. When false, full variable values are returned where available. (optional, default to true)
+     * @param  \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery|null $variableHistoryItemSearchQuery variableHistoryItemSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchVariableHistory'] to see the possible values for this operation
+     *
+     * @throws ApiException on non-2xx response or if the response body is not in the expected format
+     * @throws InvalidArgumentException
+     * @return \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+     */
+    public function searchVariableHistory(
+        ?bool $truncateValues = true,
+        ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null,
+        string $contentType = self::contentTypes['searchVariableHistory'][0]
+    ): \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail
+    {
+        list($response) = $this->searchVariableHistoryWithHttpInfo($truncateValues, $variableHistoryItemSearchQuery, $contentType);
+        return $response;
+    }
+
+    /**
+     * Operation searchVariableHistoryWithHttpInfo
+     *
+     * Search variable history
+     *
+     * @param  bool|null $truncateValues When true (default), long variable values in the response are truncated. When false, full variable values are returned where available. (optional, default to true)
+     * @param  \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery|null $variableHistoryItemSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchVariableHistory'] to see the possible values for this operation
+     *
+     * @throws ApiException on non-2xx response or if the response body is not in the expected format
+     * @throws InvalidArgumentException
+     * @return array{0: \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult|\Camunda\Orchestration\Api\Model\ProblemDetail, 1: int, 2: array<string, string[]>} [response data, HTTP status code, HTTP response headers]
+     */
+    public function searchVariableHistoryWithHttpInfo(
+        ?bool $truncateValues = true,
+        ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null,
+        string $contentType = self::contentTypes['searchVariableHistory'][0]
+    ): array
+    {
+        $request = $this->searchVariableHistoryRequest($truncateValues, $variableHistoryItemSearchQuery, $contentType);
+
+        try {
+            $options = $this->createHttpClientOption();
+            try {
+                $response = $this->client->send($request, $options);
+            } catch (RequestException $e) {
+                throw new ApiException(
+                    "[{$e->getCode()}] {$e->getMessage()}",
+                    (int) $e->getCode(),
+                    $e->getResponse() ? $e->getResponse()->getHeaders() : null,
+                    $e->getResponse() ? (string) $e->getResponse()->getBody() : null
+                );
+            } catch (ConnectException $e) {
+                throw new ApiException(
+                    "[{$e->getCode()}] {$e->getMessage()}",
+                    (int) $e->getCode(),
+                    null,
+                    null
+                );
+            }
+
+            $statusCode = $response->getStatusCode();
+
+            switch($statusCode) {
+                case 200:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult',
+                        $request,
+                        $response,
+                    );
+                case 400:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 401:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 403:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+                case 500:
+                    return $this->handleResponseWithDataType(
+                        '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                        $request,
+                        $response,
+                    );
+            }
+
+            if ($statusCode < 200 || $statusCode > 299) {
+                throw new ApiException(
+                    sprintf(
+                        '[%d] Error connecting to the API (%s)',
+                        $statusCode,
+                        (string) $request->getUri()
+                    ),
+                    $statusCode,
+                    $response->getHeaders(),
+                    (string) $response->getBody()
+                );
+            }
+
+            return $this->handleResponseWithDataType(
+                '\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult',
+                $request,
+                $response,
+            );
+        } catch (ApiException $e) {
+            switch ($e->getCode()) {
+                case 200:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 400:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 401:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 403:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+                case 500:
+                    try {
+                        $data = ObjectSerializer::deserialize(
+                            $e->getResponseBody(),
+                            '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                            $e->getResponseHeaders()
+                        );
+                        $e->setResponseObject($data);
+                    } catch (\Throwable) {
+                        // Body does not match the declared model: keep the original ApiException.
+                    }
+                    throw $e;
+            }
+        
+            throw $e;
+        }
+    }
+
+    /**
+     * Operation searchVariableHistoryAsync
+     *
+     * Search variable history
+     *
+     * @param  bool|null $truncateValues When true (default), long variable values in the response are truncated. When false, full variable values are returned where available. (optional, default to true)
+     * @param  \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery|null $variableHistoryItemSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchVariableHistory'] to see the possible values for this operation
+     *
+     * @throws InvalidArgumentException
+     * @return PromiseInterface
+     */
+    public function searchVariableHistoryAsync(
+        ?bool $truncateValues = true,
+        ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null,
+        string $contentType = self::contentTypes['searchVariableHistory'][0]
+    ): PromiseInterface
+    {
+        return $this->searchVariableHistoryAsyncWithHttpInfo($truncateValues, $variableHistoryItemSearchQuery, $contentType)
+            ->then(
+                function ($response) {
+                    return $response[0];
+                }
+            );
+    }
+
+    /**
+     * Operation searchVariableHistoryAsyncWithHttpInfo
+     *
+     * Search variable history
+     *
+     * @param  bool|null $truncateValues When true (default), long variable values in the response are truncated. When false, full variable values are returned where available. (optional, default to true)
+     * @param  \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery|null $variableHistoryItemSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchVariableHistory'] to see the possible values for this operation
+     *
+     * @throws InvalidArgumentException
+     * @return PromiseInterface
+     */
+    public function searchVariableHistoryAsyncWithHttpInfo(
+        ?bool $truncateValues = true,
+        ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null,
+        string $contentType = self::contentTypes['searchVariableHistory'][0]
+    ): PromiseInterface
+    {
+        $returnType = '\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQueryResult';
+        $request = $this->searchVariableHistoryRequest($truncateValues, $variableHistoryItemSearchQuery, $contentType);
+
+        return $this->client
+            ->sendAsync($request, $this->createHttpClientOption())
+            ->then(
+                function ($response) use ($returnType) {
+                    $statusCode = $response->getStatusCode();
+                    if ($statusCode < 200 || $statusCode > 299) {
+                        $responseBody = (string) $response->getBody();
+                        $apiException = new ApiException(
+                            sprintf(
+                                '[%d] Error connecting to the API',
+                                $statusCode
+                            ),
+                            $statusCode,
+                            $response->getHeaders(),
+                            $responseBody
+                        );
+                        try {
+                            $apiException->setResponseObject(
+                                ObjectSerializer::deserialize(
+                                    json_decode($responseBody),
+                                    '\Camunda\Orchestration\Api\Model\ProblemDetail',
+                                    []
+                                )
+                            );
+                        } catch (\Throwable) {
+                            // Non-problem error bodies stay available via getResponseBody().
+                        }
+                        throw $apiException;
+                    }
+
+                    if (in_array($returnType, ['\SplFileObject', '\Psr\Http\Message\StreamInterface'])) {
+                        $content = $response->getBody(); //stream goes to serializer
+                    } else {
+                        $content = (string) $response->getBody();
+                        if ($returnType !== 'string') {
+                            $content = json_decode($content);
+                        }
+                    }
+
+                    return [
+                        ObjectSerializer::deserialize($content, $returnType, []),
+                        $response->getStatusCode(),
+                        $response->getHeaders()
+                    ];
+                },
+                function ($exception) {
+                    if (!$exception instanceof \GuzzleHttp\Exception\RequestException || $exception->getResponse() === null) {
+                        // Not a response-bearing HTTP failure (transport error, or an
+                        // ApiException raised by SDK middleware): propagate unchanged.
+                        throw $exception;
+                    }
+                    $response = $exception->getResponse();
+                    $statusCode = $response->getStatusCode();
+                    throw new ApiException(
+                        sprintf(
+                            '[%d] Error connecting to the API (%s)',
+                            $statusCode,
+                            $exception->getRequest()->getUri()
+                        ),
+                        $statusCode,
+                        $response->getHeaders(),
+                        (string) $response->getBody()
+                    );
+                }
+            );
+    }
+
+    /**
+     * Create request for operation 'searchVariableHistory'
+     *
+     * @param  bool|null $truncateValues When true (default), long variable values in the response are truncated. When false, full variable values are returned where available. (optional, default to true)
+     * @param  \Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery|null $variableHistoryItemSearchQuery (optional)
+     * @param  string $contentType The value for the Content-Type header. Check self::contentTypes['searchVariableHistory'] to see the possible values for this operation
+     *
+     * @throws InvalidArgumentException
+     * @return \GuzzleHttp\Psr7\Request
+     */
+    public function searchVariableHistoryRequest(
+        ?bool $truncateValues = true,
+        ?\Camunda\Orchestration\Api\Model\VariableHistoryItemSearchQuery $variableHistoryItemSearchQuery = null,
+        string $contentType = self::contentTypes['searchVariableHistory'][0]
+    ): Request
+    {
+
+        $resourcePath = '/variables/history/search';
+        $formParams = [];
+        $queryParams = [];
+        $headerParams = [];
+        $httpBody = '';
+        $multipart = false;
+
+        // query params
+        $queryParams = array_merge($queryParams, ObjectSerializer::toQueryValue(
+            $truncateValues,
+            'truncateValues', // param base name
+            'boolean', // openApiType
+            'form', // style
+            true, // explode
+            false // required
+        ) ?? []);
+
+
+
+
+        $headers = $this->headerSelector->selectHeaders(
+            ['application/json', 'application/problem+json', ],
+            $contentType,
+            $multipart
+        );
+
+        // for model (json/xml)
+        if (isset($variableHistoryItemSearchQuery)) {
+            if (stripos($headers['Content-Type'], 'application/json') !== false) {
+                # if Content-Type contains "application/json", json_encode the body
+                try {
+                    $httpBody = json_encode(ObjectSerializer::sanitizeForSerialization($variableHistoryItemSearchQuery), JSON_THROW_ON_ERROR);
+                } catch (\JsonException $e) {
+                    throw new \InvalidArgumentException('json_encode error: ' . $e->getMessage(), 0, $e);
+                }
+            } else {
+                $httpBody = $variableHistoryItemSearchQuery;
+            }
+        } elseif (count($formParams) > 0) {
+            if ($multipart) {
+                $multipartContents = [];
+                foreach ($formParams as $formParamName => $formParamValue) {
+                    $formParamValueItems = is_array($formParamValue) ? $formParamValue : [$formParamValue];
+                    foreach ($formParamValueItems as $formParamValueItem) {
+                        $multipartContents[] = [
+                            'name' => $formParamName,
+                            'contents' => $formParamValueItem
+                        ];
+                    }
+                }
+                // for HTTP post (form)
+                $httpBody = new \GuzzleHttp\Psr7\MultipartStream($multipartContents);
+
+            } elseif (stripos($headers['Content-Type'], 'application/json') !== false) {
+                # if Content-Type contains "application/json", json_encode the form parameters
+                try {
+                    $httpBody = json_encode($formParams, JSON_THROW_ON_ERROR);
+                } catch (\JsonException $e) {
+                    throw new \InvalidArgumentException('json_encode error: ' . $e->getMessage(), 0, $e);
+                }
+            } else {
+                // for HTTP post (form)
+                $httpBody = ObjectSerializer::buildQuery($formParams);
+            }
+        }
+
+        // this endpoint requires HTTP basic authentication
+        if (!empty($this->config->getUsername()) || !(empty($this->config->getPassword()))) {
+            $headers['Authorization'] = 'Basic ' . base64_encode($this->config->getUsername() . ":" . $this->config->getPassword());
+        }
+
+        // this endpoint requires Bearer (JWT) authentication (access token)
+        if (!empty($this->config->getAccessToken())) {
+            $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
+        }
+
+        $defaultHeaders = [];
+        if ($this->config->getUserAgent()) {
+            $defaultHeaders['User-Agent'] = $this->config->getUserAgent();
+        }
+
+        $headers = array_merge(
+            $defaultHeaders,
+            $headerParams,
+            $headers
+        );
+
+        $operationHost = $this->config->getHost();
+        $query = ObjectSerializer::buildQuery($queryParams);
+        return new Request(
+            'POST',
             $operationHost . $resourcePath . ($query ? "?{$query}" : ''),
             $headers,
             $httpBody
