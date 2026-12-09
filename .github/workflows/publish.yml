@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   spec-ref-guard:
-    uses: camunda/sdk-infra/.github/workflows/sdk-spec-ref-guard.yml@a05f3face015d594983a11320c40408196b07e3e # v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-spec-ref-guard.yml@7630ca5ec4ddad99f669eba094d80e73d87a714f # v1
     with:
       spec-ref: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.spec_ref) || vars.SPEC_REF_OVERRIDE || 'main' }}
       default-ref: 'main'
@@ -36,7 +36,7 @@ jobs:
 
   bundle-spec:
     needs: spec-ref-guard
-    uses: camunda/sdk-infra/.github/workflows/sdk-bundle-spec.yml@a05f3face015d594983a11320c40408196b07e3e # v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-bundle-spec.yml@7630ca5ec4ddad99f669eba094d80e73d87a714f # v1
     with:
       spec-ref: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.spec_ref) || vars.SPEC_REF_OVERRIDE || 'main' }}
 
@@ -94,7 +94,7 @@ jobs:
       contents: read
       security-events: read
       id-token: write   # Vault login in the gate's read-only collect job
-    uses: camunda/sdk-infra/.github/workflows/sdk-security-gate.yml@a05f3face015d594983a11320c40408196b07e3e # v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-security-gate.yml@7630ca5ec4ddad99f669eba094d80e73d87a714f # v1
     with:
       override-reason: ${{ vars.SECURITY_GATE_OVERRIDE_REASON }}
       override-expires: ${{ vars.SECURITY_GATE_OVERRIDE_EXPIRES }}
@@ -225,7 +225,7 @@ jobs:
     needs: [spec-ref-guard, bundle-spec, api-compat, security-gate, release]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions: {}
-    uses: camunda/sdk-infra/.github/workflows/sdk-slack-notify.yml@a05f3face015d594983a11320c40408196b07e3e # v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-slack-notify.yml@7630ca5ec4ddad99f669eba094d80e73d87a714f # v1
     with:
       repo-name: orchestration-cluster-api-php
       workflow-name: Publish
