@@ -22,17 +22,17 @@ permissions:
 jobs:
   commitlint:
     if: github.event_name == 'pull_request'
-    uses: camunda/sdk-infra/.github/workflows/sdk-commitlint.yml@v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-commitlint.yml@a05f3face015d594983a11320c40408196b07e3e # v1
 
   breaking-change-guard:
     if: github.event_name == 'pull_request'
-    uses: camunda/sdk-infra/.github/workflows/sdk-breaking-change-guard.yml@v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-breaking-change-guard.yml@a05f3face015d594983a11320c40408196b07e3e # v1
     permissions:
       contents: read
       pull-requests: read # reads the PR's labels
 
   spec-ref-guard:
-    uses: camunda/sdk-infra/.github/workflows/sdk-spec-ref-guard.yml@v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-spec-ref-guard.yml@a05f3face015d594983a11320c40408196b07e3e # v1
     with:
       spec-ref: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.spec_ref) || vars.SPEC_REF_OVERRIDE || 'main' }}
       default-ref: 'main'
@@ -41,7 +41,7 @@ jobs:
 
   bundle-spec:
     needs: spec-ref-guard
-    uses: camunda/sdk-infra/.github/workflows/sdk-bundle-spec.yml@v1
+    uses: camunda/sdk-infra/.github/workflows/sdk-bundle-spec.yml@a05f3face015d594983a11320c40408196b07e3e # v1
     with:
       spec-ref: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.spec_ref) || vars.SPEC_REF_OVERRIDE || 'main' }}
 
@@ -125,7 +125,7 @@ jobs:
       - name: Start integration stack
         if: matrix.php-version == '8.3'
         timeout-minutes: 10
-        uses: camunda/sdk-infra/actions/start-camunda@v1
+        uses: camunda/sdk-infra/actions/start-camunda@a05f3face015d594983a11320c40408196b07e3e # v1
         with:
           docker-dir: docker
 
@@ -136,7 +136,7 @@ jobs:
 
       - name: Stop integration stack
         if: always() && matrix.php-version == '8.3'
-        uses: camunda/sdk-infra/actions/stop-camunda@v1
+        uses: camunda/sdk-infra/actions/stop-camunda@a05f3face015d594983a11320c40408196b07e3e # v1
         with:
           docker-dir: docker
           artifact-name: integration-docker-logs-php${{ matrix.php-version }}
