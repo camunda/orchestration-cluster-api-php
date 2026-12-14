@@ -601,7 +601,7 @@ final class JobWorker
      * failure never leads to a `failJob` for that job.
      *
      * - `404`: the job is gone (already completed, failed or timed out). Logged as a warning
-     *   without a stack trace, then still propagated as a failed action (not absorbed).
+     *   without a stack trace; absorbed inside `run()`, propagated from `pollOnce()`.
      * - Unknown outcome (`500`, `502`, `504`, or no response after the request may have been
      *   sent), after any retries the policy allows: logged once as a warning; if the command
      *   was not applied, the job's lease timeout re-activates it.
@@ -638,6 +638,11 @@ final class JobWorker
         if ($status === 404) {
             // Still reported as a failed action: it propagates, as before.
             $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', $key));
+
+            // Inside run() a 404 is absorbed even when the handler wrapped it, so the
+            // rest of the batch is still dispatched (issue #267). pollOnce() still
+            // propagates it, as before.
+            return $this->absorbCommandErrors;
         }
 
         return false;

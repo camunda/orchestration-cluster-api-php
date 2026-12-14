@@ -521,6 +521,41 @@ final class JobWorkerBehaviourTest extends TestCase
         self::assertSame(0, $worker->contractState()['slots']->inFlight);
     }
 
+    public function testAWrapped404OnOneJobOfABatchStillDispatchesTheRestOfTheBatch(): void
+    {
+        $worker = null;
+        $worker = new JobWorker(
+            $this->http->client([
+                JobFixtures::activation('7', '8'),
+                JobFixtures::problem(404, 'NOT_FOUND', 'Job not found'),
+                new Response(204),
+            ]),
+            new JobWorkerOptions(type: 'greet', maxJobs: 2, pollIntervalMs: 0),
+            null,
+            static function (int $ms): void {
+            },
+        );
+        $seen = [];
+        $worker->run(static function (ActivatedJobResult $job, JobActionClient $action) use (&$seen, &$worker): null {
+            $key = (string) $job->getJobKey();
+            $seen[] = $key;
+            if ($key === '8') {
+                $worker->stop();
+            }
+            try {
+                $action->complete();
+            } catch (\Throwable $e) {
+                throw new \RuntimeException('wrapped', 0, $e);
+            }
+
+            return null;
+        });
+
+        self::assertSame(['7', '8'], $seen);
+        self::assertCount(3, $this->http->requests);
+        self::assertSame(0, $worker->contractState()['slots']->inFlight);
+    }
+
     #[DataProvider('settlingCommands')]
     public function testA404OnAJobCommandReleasesTheSlotAndTheWorkerActivatesAgain(string $kind): void
     {
