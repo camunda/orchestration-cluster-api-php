@@ -62,6 +62,7 @@ final class JobWorker
 
     /** Set when the last {@see activate()} call failed, so {@see run()} can tell activation errors from job-command errors. */
     private bool $activationFailed = false;
+    private bool $absorbCommandErrors = false;
 
     /** @var \Closure(int): void */
     private \Closure $sleep;
@@ -128,7 +129,20 @@ final class JobWorker
      */
     public function run(callable|JobHandler $handler): void
     {
+        try {
+            $this->runLoop($handler);
+        } finally {
+            $this->absorbCommandErrors = false;
+        }
+    }
+
+    /**
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
+     */
+    private function runLoop(callable|JobHandler $handler): void
+    {
         $this->running = true;
+        $this->absorbCommandErrors = true;
         $consecutiveErrors = 0;
         while ($this->isRunning()) {
             $this->activationFailed = false;
@@ -379,6 +393,15 @@ final class JobWorker
     {
         try {
             $this->dispatch($handler, $job);
+        } catch (ApiException $exception) {
+            if (!$this->absorbCommandErrors) {
+                throw $exception;
+            }
+            // A job command failed (e.g. a 404: the job is gone). Settle this job and
+            // carry on with the rest of the batch so its jobs are not left locked
+            // until their activation timeout (issue #267).
+            $message = sprintf('Job command failed (%s); the worker keeps polling', self::failureMessage($exception));
+            $exception->getCode() === 404 ? $this->debug($message) : $this->warn($message);
         } finally {
             [, $this->slots] = $this->slots->release($reserved);
         }
