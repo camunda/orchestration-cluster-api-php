@@ -1,3 +1,10 @@
+# [11.0.0-alpha.16](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.15...v11.0.0-alpha.16) (2026-12-14)
+
+
+### Bug Fixes
+
+* **worker:** survive activation errors with backoff; keep polling after a job-command 404 ([#268](https://github.com/camunda/orchestration-cluster-api-php/issues/268)) ([4fdaedd](https://github.com/camunda/orchestration-cluster-api-php/commit/4fdaeddf9d7ae6d391656084e9f9908000462be8)), closes [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267) [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267) [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267) [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267) [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267) [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267) [#267](https://github.com/camunda/orchestration-cluster-api-php/issues/267)
+
 # [11.0.0-alpha.15](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.14...v11.0.0-alpha.15) (2026-12-09)
 
 
