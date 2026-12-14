@@ -119,6 +119,10 @@ final class JobWorker
      * How many job commands {@see run()} has absorbed because the job was gone (HTTP 404)
      * or already completed, failed or timed out (HTTP 409); each such job was skipped and
      * the rest of its batch still dispatched (issue #267).
+     *
+     * The count is per process. With `forked: true` each job runs in a child process,
+     * so its rejections are counted (and logged) there and this parent-side counter
+     * stays at 0; rely on the worker's rejection log lines instead.
      */
     public function jobCommandRejections(): int
     {
