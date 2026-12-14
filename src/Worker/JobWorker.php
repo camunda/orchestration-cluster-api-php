@@ -54,15 +54,40 @@ final class JobWorker
      */
     private BackpressureState $backpressure;
 
+    /** Base of the activation error backoff, in milliseconds (issue #267). */
+    public const ACTIVATION_BACKOFF_BASE_MS = 2000;
+
+    /** Cap of the activation error backoff, in milliseconds (issue #267). */
+    public const ACTIVATION_BACKOFF_CAP_MS = 60000;
+
+    /** Set when the last {@see activate()} call failed, so {@see run()} can tell activation errors from job-command errors. */
+    private bool $activationFailed = false;
+
+    /** @var \Closure(int): void */
+    private \Closure $sleep;
+
+    /** @var \Closure(): float */
+    private \Closure $random;
+
     /**
      * @param JobCommandRetryPolicy|null $retryPolicy Overrides the policy resolved from the
      *        worker options and client configuration (for tests).
+     * @param (\Closure(int): void)|null $sleep Waits the given milliseconds (for tests).
+     * @param (\Closure(): float)|null $random Jitter source in [0, 1) (for tests).
      */
     public function __construct(
         private readonly CamundaClient $client,
         private readonly JobWorkerOptions $options,
         ?JobCommandRetryPolicy $retryPolicy = null,
+        ?\Closure $sleep = null,
+        ?\Closure $random = null,
     ) {
+        $this->sleep = $sleep ?? static function (int $ms): void {
+            if ($ms > 0) {
+                usleep($ms * 1000);
+            }
+        };
+        $this->random = $random ?? static fn (): float => random_int(0, 0x7FFFFFFF) / 0x80000000;
         $this->retryPolicy = $retryPolicy ?? JobCommandRetryPolicy::fromConfiguration(
             $client->configuration(),
             $options->unfencedFailAndError,
@@ -104,12 +129,74 @@ final class JobWorker
     public function run(callable|JobHandler $handler): void
     {
         $this->running = true;
+        $consecutiveErrors = 0;
         while ($this->isRunning()) {
-            $processed = $this->pollOnce($handler);
+            $this->activationFailed = false;
+            try {
+                $processed = $this->pollOnce($handler);
+            } catch (ApiException $exception) {
+                if (!$this->lastPollFailedActivation()) {
+                    // A job command failed (e.g. a 404: the job is gone). Its slot is
+                    // already released; the job is settled for this worker (issue #267).
+                    $message = sprintf('Job command failed (%s); the worker keeps polling', self::failureMessage($exception));
+                    // A 404 was already logged as "job not found" by the dispatch path.
+                    $exception->getCode() === 404 ? $this->debug($message) : $this->warn($message);
+
+                    continue;
+                }
+                $status = $exception->getCode();
+                if (\in_array($status, [400, 401, 403], true)) {
+                    $this->warn(sprintf('Job activation failed with non-retryable HTTP %d; stopping the worker (%s)', $status, self::failureMessage($exception)));
+                    $this->running = false;
+
+                    throw $exception;
+                }
+                ++$consecutiveErrors;
+                $delay = self::activationBackoffMs($consecutiveErrors, ($this->random)());
+                $this->warn(sprintf(
+                    'Job activation failed (%s); retrying in %d ms (consecutive error %d)',
+                    $status === 0 ? 'no response' : 'HTTP ' . $status,
+                    $delay,
+                    $consecutiveErrors,
+                ));
+                if ($this->isRunning()) {
+                    ($this->sleep)($delay);
+                }
+
+                continue;
+            }
+            $consecutiveErrors = 0;
             if ($processed === 0 && $this->isRunning() && $this->options->pollIntervalMs > 0) {
-                usleep($this->options->pollIntervalMs * 1000);
+                ($this->sleep)($this->options->pollIntervalMs);
             }
         }
+    }
+
+    /**
+     * The wait before re-polling after the `$consecutiveErrors`-th activation error in a row:
+     * base 2000 ms doubled per consecutive error, capped at 60 s, with equal jitter (uniform
+     * in [d/2, d]).
+     *
+     * @param float $random A value in [0, 1).
+     *
+     * @internal
+     */
+    public static function activationBackoffMs(int $consecutiveErrors, float $random): int
+    {
+        $exponent = min(max(0, $consecutiveErrors - 1), 16);
+        $ceiling = min(self::ACTIVATION_BACKOFF_CAP_MS, self::ACTIVATION_BACKOFF_BASE_MS * (2 ** $exponent));
+        $half = intdiv($ceiling, 2);
+        $random = min(max($random, 0.0), 1.0);
+
+        return $half + (int) floor(($ceiling - $half) * $random);
+    }
+
+    /**
+     * Re-read the activation-failure flag set by {@see activate()} during the last poll.
+     */
+    private function lastPollFailedActivation(): bool
+    {
+        return $this->activationFailed;
     }
 
     /**
@@ -242,6 +329,7 @@ final class JobWorker
         try {
             [$result, $httpStatus, $headers] = $this->jobApi()->activateJobsWithHttpInfo($request);
         } catch (ApiException $exception) {
+            $this->activationFailed = true;
             $this->observeActivation($exception->getCode());
 
             throw $exception;
@@ -262,6 +350,7 @@ final class JobWorker
                 $headers,
             );
             $exception->setResponseObject($result);
+            $this->activationFailed = true;
             throw $exception;
         }
 

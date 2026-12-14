@@ -6,7 +6,6 @@ namespace Camunda\Orchestration\Tests\Acceptance\Runtime;
 
 use Camunda\Orchestration\Api\ApiException;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
-use Camunda\Orchestration\Api\Model\ProblemDetail;
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Tests\Support\RecordingGuzzle;
 use Camunda\Orchestration\Worker\JobActionClient;
@@ -389,14 +388,86 @@ final class JobWorkerBehaviourTest extends TestCase
 
     // ------------------------------------------------------------------ backpressure
 
-    /**
-     * @param int $status
-     */
     #[DataProvider('activationFailureStatuses')]
-    public function testActivationFailureEndsRunWithoutAHiddenRetryLoop(int $status): void
+    public function testActivationFailureIsSurvivedWithBackoffAndRepolled(int $status): void
+    {
+        $sleeps = [];
+        $worker = null;
+        $worker = new JobWorker(
+            $this->http->client([
+                JobFixtures::problem($status, 'RESOURCE_EXHAUSTED', 'Broker is under backpressure'),
+                JobFixtures::activation('7'),
+                new Response(204),
+            ]),
+            new JobWorkerOptions(type: 'greet', pollIntervalMs: 0),
+            null,
+            static function (int $ms) use (&$sleeps): void {
+                $sleeps[] = $ms;
+            },
+            static fn (): float => 1.0,
+        );
+        $handled = 0;
+        $worker->run(static function () use (&$handled, &$worker): array {
+            ++$handled;
+            $worker->stop();
+
+            return [];
+        });
+
+        self::assertSame(1, $handled);
+        self::assertSame([2000], $sleeps);
+        self::assertCount(3, $this->http->requests);
+    }
+
+    public function testActivationBackoffDoublesWithJitterCapsAndResetsAfterASuccess(): void
+    {
+        $sleeps = [];
+        $queue = [];
+        for ($i = 0; $i < 7; ++$i) {
+            $queue[] = JobFixtures::problem(503, 'RESOURCE_EXHAUSTED', 'Scripted 503');
+        }
+        $queue[] = JobFixtures::activation('7');
+        $queue[] = new Response(204);
+        $queue[] = JobFixtures::problem(503, 'RESOURCE_EXHAUSTED', 'Scripted 503');
+        $queue[] = JobFixtures::activation('8');
+        $queue[] = new Response(204);
+        $worker = null;
+        $worker = new JobWorker(
+            $this->http->client($queue),
+            new JobWorkerOptions(type: 'greet', pollIntervalMs: 0),
+            null,
+            static function (int $ms) use (&$sleeps): void {
+                $sleeps[] = $ms;
+            },
+            static fn (): float => 1.0,
+        );
+        $handled = 0;
+        $worker->run(static function () use (&$handled, &$worker): array {
+            if (++$handled === 2) {
+                $worker->stop();
+            }
+
+            return [];
+        });
+
+        self::assertSame([2000, 4000, 8000, 16000, 32000, 60000, 60000, 2000], $sleeps);
+        self::assertSame(2, $handled);
+    }
+
+    public function testActivationBackoffUsesEqualJitter(): void
+    {
+        self::assertSame(1000, JobWorker::activationBackoffMs(1, 0.0));
+        self::assertSame(1500, JobWorker::activationBackoffMs(1, 0.5));
+        self::assertSame(2000, JobWorker::activationBackoffMs(2, 0.0));
+        self::assertSame(30000, JobWorker::activationBackoffMs(20, 0.0));
+        self::assertSame(60000, JobWorker::activationBackoffMs(100, 1.0));
+    }
+
+    #[DataProvider('nonRetryableActivationStatuses')]
+    public function testNonRetryableActivationFailureEndsRun(int $status): void
     {
         $worker = $this->worker(
-            [JobFixtures::problem($status, 'RESOURCE_EXHAUSTED', 'Broker is under backpressure')],
+            [JobFixtures::problem($status, 'DENIED', 'nope')],
             new JobWorkerOptions(type: 'greet', pollIntervalMs: 0),
         );
 
@@ -407,25 +478,64 @@ final class JobWorkerBehaviourTest extends TestCase
             self::fail('Expected an ApiException.');
         } catch (ApiException $e) {
             self::assertSame($status, $e->getCode());
-            if ($status === 429) {
-                // 429 is not a documented response of the activation operation, so the generated
-                // client raises its generic exception and keeps the raw problem body.
-                $body = $e->getResponseBody();
-                self::assertIsString($body);
-                self::assertStringContainsString('RESOURCE_EXHAUSTED', $body);
-            } else {
-                // Documented error statuses are handed to the worker as a ProblemDetail.
-                self::assertSame(
-                    sprintf('[%d] Job activation failed (RESOURCE_EXHAUSTED: Broker is under backpressure)', $status),
-                    $e->getMessage(),
-                );
-                $problem = $e->getResponseObject();
-                self::assertInstanceOf(ProblemDetail::class, $problem);
-                self::assertSame('RESOURCE_EXHAUSTED', $problem->getTitle());
-            }
         }
+        self::assertCount(1, $this->http->requests);
+    }
 
-        self::assertCount(1, $this->http->requests, 'the worker must not re-poll behind the caller\'s back');
+    /** @return iterable<string, array{int}> */
+    public static function nonRetryableActivationStatuses(): iterable
+    {
+        yield '400' => [400];
+        yield '401' => [401];
+        yield '403' => [403];
+    }
+
+    #[DataProvider('settlingCommands')]
+    public function testA404OnAJobCommandReleasesTheSlotAndTheWorkerActivatesAgain(string $kind): void
+    {
+        $worker = null;
+        $worker = new JobWorker(
+            $this->http->client([
+                JobFixtures::activation('7'),
+                JobFixtures::problem(404, 'NOT_FOUND', 'Job not found'),
+                JobFixtures::activation('8'),
+                new Response(204),
+            ]),
+            new JobWorkerOptions(type: 'greet', maxJobs: 1, pollIntervalMs: 0),
+            null,
+            static function (int $ms): void {
+            },
+        );
+        $seen = [];
+        $worker->run(static function (ActivatedJobResult $job, JobActionClient $action) use (&$seen, &$worker, $kind): null {
+            $key = (string) $job->getJobKey();
+            $seen[] = $key;
+            if ($key === '8') {
+                $worker->stop();
+                $action->complete();
+
+                return null;
+            }
+            match ($kind) {
+                'complete' => $action->complete(),
+                'fail' => $action->fail(1),
+                default => $action->error('E'),
+            };
+
+            return null;
+        });
+
+        self::assertSame(['7', '8'], $seen);
+        self::assertCount(4, $this->http->requests);
+        self::assertSame(0, $worker->contractState()['slots']->inFlight);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function settlingCommands(): iterable
+    {
+        yield 'complete' => ['complete'];
+        yield 'fail' => ['fail'];
+        yield 'throwError' => ['error'];
     }
 
     /** @return iterable<string, array{int}> */
