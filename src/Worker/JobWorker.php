@@ -636,7 +636,7 @@ final class JobWorker
             return true;
         }
         if ($status === 404) {
-            // Still reported as a failed action: it propagates, as before.
+            // Reported as a failed action; it propagates only from pollOnce() (run() absorbs it).
             $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', $key));
 
             // Inside run() a 404 is absorbed even when the handler wrapped it, so the
