@@ -116,11 +116,6 @@ final class JobWorker
     }
 
     /**
-     * The job-command retry policy this worker applies (issue #198).
-     *
-     * @internal
-     */
-    /**
      * How many job commands {@see run()} has absorbed because the job was gone (HTTP 404)
      * or already completed, failed or timed out (HTTP 409); each such job was skipped and
      * the rest of its batch still dispatched (issue #267).
@@ -130,6 +125,11 @@ final class JobWorker
         return $this->jobCommandRejections;
     }
 
+    /**
+     * The job-command retry policy this worker applies (issue #198).
+     *
+     * @internal
+     */
     public function jobCommandRetryPolicy(): JobCommandRetryPolicy
     {
         return $this->retryPolicy;
