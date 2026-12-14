@@ -556,6 +556,56 @@ final class JobWorkerBehaviourTest extends TestCase
         self::assertSame(0, $worker->contractState()['slots']->inFlight);
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function conflictHandlerShapes(): iterable
+    {
+        yield 'unwrapped' => [false];
+        yield 'wrapped in RuntimeException' => [true];
+    }
+
+    #[DataProvider('conflictHandlerShapes')]
+    public function testA409OnOneJobsCompletionStillCompletesTheRestOfTheBatch(bool $wrap): void
+    {
+        $worker = null;
+        $worker = new JobWorker(
+            $this->http->client([
+                JobFixtures::activation('7', '8', '9'),
+                new Response(204),
+                JobFixtures::problem(409, 'INVALID_STATE', 'Job already completed'),
+                new Response(204),
+            ]),
+            new JobWorkerOptions(type: 'greet', maxJobs: 3, pollIntervalMs: 0),
+            null,
+            static function (int $ms): void {
+            },
+        );
+        $seen = [];
+        $worker->run(static function (ActivatedJobResult $job, JobActionClient $action) use (&$seen, &$worker, $wrap): null {
+            $key = (string) $job->getJobKey();
+            $seen[] = $key;
+            if ($key === '9') {
+                $worker->stop();
+            }
+            try {
+                $action->complete();
+            } catch (\Throwable $e) {
+                if ($wrap) {
+                    throw new \RuntimeException('wrapped', 0, $e);
+                }
+
+                throw $e;
+            }
+
+            return null;
+        });
+
+        self::assertSame(['7', '8', '9'], $seen);
+        self::assertCount(4, $this->http->requests);
+        self::assertSame('/v2/jobs/9/completion', $this->http->requests[3]->getUri()->getPath());
+        self::assertSame(1, $worker->jobCommandRejections());
+        self::assertSame(0, $worker->contractState()['slots']->inFlight);
+    }
+
     #[DataProvider('settlingCommands')]
     public function testA404OnAJobCommandReleasesTheSlotAndTheWorkerActivatesAgain(string $kind): void
     {

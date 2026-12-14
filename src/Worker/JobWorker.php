@@ -64,6 +64,9 @@ final class JobWorker
     private bool $activationFailed = false;
     private bool $absorbCommandErrors = false;
 
+    /** Job commands rejected inside {@see run()} because the job was gone (404) or no longer actionable (409). */
+    private int $jobCommandRejections = 0;
+
     /** @var \Closure(int): void */
     private \Closure $sleep;
 
@@ -117,6 +120,16 @@ final class JobWorker
      *
      * @internal
      */
+    /**
+     * How many job commands {@see run()} has absorbed because the job was gone (HTTP 404)
+     * or already completed, failed or timed out (HTTP 409); each such job was skipped and
+     * the rest of its batch still dispatched (issue #267).
+     */
+    public function jobCommandRejections(): int
+    {
+        return $this->jobCommandRejections;
+    }
+
     public function jobCommandRetryPolicy(): JobCommandRetryPolicy
     {
         return $this->retryPolicy;
@@ -526,8 +539,11 @@ final class JobWorker
             // replay or replace it. Leave the job to the lease timeout instead.
             $failure = $action->interruptedActionFailure();
             if ($failure instanceof ApiException && !$failure instanceof RetryExhaustedException
-                && $failure->getCode() === 404) {
-                $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', (string) $job->getJobKey()));
+                && \in_array($failure->getCode(), [404, 409], true)) {
+                $this->warn(sprintf('Job %s: job not found or no longer actionable (HTTP %d: already completed, failed or timed out)', (string) $job->getJobKey(), $failure->getCode()));
+                if ($this->absorbCommandErrors) {
+                    ++$this->jobCommandRejections;
+                }
                 $this->debug(sprintf('Job %s: handler already sent a terminal command; skipping automatic complete', $jobKey));
 
                 return;
@@ -600,8 +616,9 @@ final class JobWorker
      * the worker (issues #193, #198), and report whether it was absorbed. A job command's
      * failure never leads to a `failJob` for that job.
      *
-     * - `404`: the job is gone (already completed, failed or timed out). Logged as a warning
-     *   without a stack trace; absorbed inside `run()`, propagated from `pollOnce()`.
+     * - `404` / `409`: the job is gone or no longer actionable (already completed, failed or
+     *   timed out). Logged as a warning without a stack trace and counted in
+     *   {@see jobCommandRejections()}; absorbed inside `run()`, propagated from `pollOnce()`.
      * - Unknown outcome (`500`, `502`, `504`, or no response after the request may have been
      *   sent), after any retries the policy allows: logged once as a warning; if the command
      *   was not applied, the job's lease timeout re-activates it.
@@ -635,14 +652,26 @@ final class JobWorker
 
             return true;
         }
-        if ($status === 404) {
+        if ($status === 404 || $status === 409) {
             // Reported as a failed action; it propagates only from pollOnce() (run() absorbs it).
-            $this->warn(sprintf('Job %s: job not found (already completed, failed or timed out)', $key));
+            $this->warn(sprintf(
+                $status === 404
+                    ? 'Job %s: job not found (already completed, failed or timed out)'
+                    : 'Job %s: %s rejected with HTTP 409 (the job was already completed, failed or timed out)',
+                $key,
+                $command,
+            ));
 
-            // Inside run() a 404 is absorbed even when the handler wrapped it, so the
-            // rest of the batch is still dispatched (issue #267). pollOnce() still
+            // Inside run() a 404 or 409 is absorbed even when the handler wrapped it, so
+            // the rest of the batch is still dispatched (issue #267). pollOnce() still
             // propagates it, as before.
-            return $this->absorbCommandErrors;
+            if ($this->absorbCommandErrors) {
+                ++$this->jobCommandRejections;
+
+                return true;
+            }
+
+            return false;
         }
 
         return false;
