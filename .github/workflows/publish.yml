@@ -240,8 +240,9 @@ jobs:
       slack-webhook-url: ${{ secrets.SLACK_SDK_ALERTS }}
       slack-bot-token: ${{ secrets.SLACK_SDK_BOT_TOKEN }}
 
-  # Diagnoses the failure with the Copilot CLI and replies in the Slack thread; a fix
-  # that passes the verify commands below is opened as a draft PR against this branch.
+  # Diagnoses the failure with the Copilot CLI and replies in the Slack thread with
+  # the cause and a next step. Analysis only: PHP has no shared toolchain setup, so
+  # the agent never opens a fix PR (see .github/sdk-agent.yml).
   analyse-release-failure:
     needs: notify-release-failure
     if: ${{ !cancelled() && needs.notify-release-failure.result == 'success' }}
