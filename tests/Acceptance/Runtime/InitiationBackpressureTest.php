@@ -249,8 +249,9 @@ final class InitiationBackpressureTest extends TestCase
         $mock = new MockHandler($responses);
 
         return function (RequestInterface $request, array $options) use ($mock) {
-            $this->sent[] = $request->withBody(\GuzzleHttp\Psr7\Utils::streamFor((string) $request->getBody()));
-            $request->getBody()->rewind();
+            // getContents() reads from the current position and leaves the body consumed,
+            // so a retry that does not rewind the request would record an empty payload.
+            $this->sent[] = $request->withBody(\GuzzleHttp\Psr7\Utils::streamFor($request->getBody()->getContents()));
 
             return $mock($request, $options);
         };
