@@ -9,10 +9,12 @@ declare(strict_types=1);
 namespace Camunda\Orchestration\Examples;
 
 use Camunda\Orchestration\Api\Model\CaseFilter;
+use Camunda\Orchestration\Api\Model\CaseResult;
 use Camunda\Orchestration\Api\Model\CaseSearchQuery;
 use Camunda\Orchestration\Api\Model\CaseSearchQueryResult;
 use Camunda\Orchestration\Api\Model\LimitPagination;
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Semantic\CaseKey;
 
 // region SearchCases
 function search_cases(CamundaClient $client): void
@@ -34,3 +36,17 @@ function search_cases(CamundaClient $client): void
     }
 }
 // endregion SearchCases
+
+// region GetCase
+/**
+ * Get a case by its key.
+ */
+function get_case(CamundaClient $client, CaseKey $caseKey): void
+{
+    $case = $client->getCase((string) $caseKey);
+
+    if ($case instanceof CaseResult) {
+        echo (string) $case->getCaseKey(), ': ', $case->getTitle() ?? '(untitled)', ' (', $case->getState()->value, ")\n";
+    }
+}
+// endregion GetCase
