@@ -124,6 +124,11 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      # Packagist rejects a version whose composer.json fails validation. --strict turns
+      # warnings into failures; there is no committed composer.lock to check.
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-lock
+
       - name: Set up Java (openapi-generator)
         uses: actions/setup-java@v4
         with:
