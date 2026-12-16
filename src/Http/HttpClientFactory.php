@@ -34,6 +34,7 @@ final class HttpClientFactory
             $config->httpRetryMaxAttempts,
             $config->httpRetryBaseDelayMs,
             $config->httpRetryMaxDelayMs,
+            retryInitiationBackpressure: $config->retryInitiationBackpressure,
         ), 'camunda_retry');
         $stack->push(new AuthMiddleware($auth), 'camunda_auth');
 
