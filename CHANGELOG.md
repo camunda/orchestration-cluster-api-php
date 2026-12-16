@@ -1,3 +1,10 @@
+# [11.0.0-alpha.17](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.16...v11.0.0-alpha.17) (2026-12-16)
+
+
+### Features
+
+* fail fast on 429/503 for initiating calls, opt-in retry ([#295](https://github.com/camunda/orchestration-cluster-api-php/issues/295)) ([a7278ed](https://github.com/camunda/orchestration-cluster-api-php/commit/a7278ed4b64af362acc18987c10a9ceddb47d3f9)), closes [#293](https://github.com/camunda/orchestration-cluster-api-php/issues/293) [#293](https://github.com/camunda/orchestration-cluster-api-php/issues/293)
+
 # [11.0.0-alpha.16](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.15...v11.0.0-alpha.16) (2026-12-14)
 
 
