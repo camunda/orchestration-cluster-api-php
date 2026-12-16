@@ -53,6 +53,7 @@ final class CamundaConfiguration implements \JsonSerializable
         public readonly UnfencedFailAndError $jobCommandRetryUnfencedFailAndError = UnfencedFailAndError::Off,
         public readonly int $jobCommandRetryLeaseMarginMs = 2000,
         public readonly ?string $bearerToken = null,
+        public readonly bool $retryInitiationBackpressure = false,
     ) {
         if ($authStrategy === 'BEARER' && ($bearerToken === null || trim($bearerToken) === '')) {
             throw new ConfigurationException(
@@ -98,6 +99,7 @@ final class CamundaConfiguration implements \JsonSerializable
             'jobCommandRetryUnfencedFailAndError' => $this->jobCommandRetryUnfencedFailAndError->value,
             'jobCommandRetryLeaseMarginMs' => $this->jobCommandRetryLeaseMarginMs,
             'bearerToken' => self::redact($this->bearerToken),
+            'retryInitiationBackpressure' => $this->retryInitiationBackpressure,
         ];
     }
 

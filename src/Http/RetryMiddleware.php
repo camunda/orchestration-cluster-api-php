@@ -6,6 +6,7 @@ namespace Camunda\Orchestration\Http;
 
 use Camunda\Orchestration\Api\Model\ProblemDetail;
 use Camunda\Orchestration\Api\ObjectSerializer;
+use Camunda\Orchestration\Exception\BackpressureException;
 use Camunda\Orchestration\Exception\RetryExhaustedException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
@@ -38,6 +39,14 @@ use Psr\Http\Message\ResponseInterface;
  * DNS, TLS handshake). A 500, 502, 504, read timeout or connection reset is never retried
  * for them (issue #193).
  *
+ * Initiating calls (`POST /process-instances`, `/deployments`, `/messages/publication`,
+ * `/signals/broadcast`) fail fast on backpressure: a 429 or 503 is sent once and raises
+ * {@see BackpressureException}, so the SDK never queues work on the producer path
+ * (Ada contract `initiate.fail-fast`). With `$retryInitiationBackpressure` on
+ * (`CAMUNDA_SDK_INITIATION_RETRY_BACKPRESSURE=on`, Ada `initiate.retry-backpressure`) a
+ * 429 or 503 is retried with the ordinary backoff and budget, and a spent budget still
+ * raises {@see BackpressureException}. Other responses are never retried for them.
+ *
  * What is never retried: the job-activation long poll (`POST …/jobs/activation`; the worker
  * loop owns re-polling), requests whose body cannot be rewound, and everything else.
  *
@@ -59,6 +68,8 @@ final class RetryMiddleware
     public const MAX_RETRY_AFTER_MS = 60_000;
 
     private const IDEMPOTENT_METHODS = ['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'];
+    /** Initiating calls' resource paths, right after the API version segment (`/v2`). */
+    private const INITIATING_CALL = '#/v\d+/(process-instances|deployments|messages/publication|signals/broadcast)$#';
     private const BACKPRESSURE_MARKER = 'RESOURCE_EXHAUSTED';
     private const MAX_CLASSIFIED_BODY_BYTES = 1_048_576;
 
@@ -76,12 +87,14 @@ final class RetryMiddleware
      * @param int $baseDelayMs Base of the exponential backoff.
      * @param int $maxDelayMs Cap of the exponential backoff.
      * @param (callable(): float)|null $random Source of jitter in [0, 1); injectable for tests.
+     * @param bool $retryInitiationBackpressure Retry initiating calls on 429/503 (off: fail fast).
      */
     public function __construct(
         private readonly int $maxAttempts,
         private readonly int $baseDelayMs,
         private readonly int $maxDelayMs,
         ?callable $random = null,
+        private readonly bool $retryInitiationBackpressure = false,
     ) {
         if ($maxAttempts < 1) {
             throw new \InvalidArgumentException('maxAttempts must be at least 1.');
@@ -104,6 +117,9 @@ final class RetryMiddleware
             $scope = self::isJobCommand($request) ? JobCommandRetryScope::active() : null;
             if ($scope !== null) {
                 return $this->scopedAttempt($handler, $request, $options, $scope, self::bodyStart($request));
+            }
+            if (self::isInitiatingCall($request)) {
+                return $this->initiatingAttempt($handler, $request, $options, 1, self::bodyStart($request));
             }
             if ($this->maxAttempts === 1 || self::isJobActivation($request)) {
                 return $handler($request, $options);
@@ -159,6 +175,51 @@ final class RetryMiddleware
                 return $this->attempt($handler, $request, $options, $attempt + 1, $bodyStart);
             },
         );
+    }
+
+    /**
+     * An initiating call: only 429/503 are considered, and only retried when the opt-in
+     * is on. Transport failures are never replayed (the call is a POST).
+     *
+     * @param callable(RequestInterface, array<int|string, mixed>): PromiseInterface $handler
+     * @param array<int|string, mixed> $options
+     */
+    private function initiatingAttempt(
+        callable $handler,
+        RequestInterface $request,
+        array $options,
+        int $attempt,
+        int $bodyStart,
+    ): PromiseInterface {
+        return $handler($request, $options)->then(
+            function (ResponseInterface $response) use ($handler, $request, $options, $attempt, $bodyStart) {
+                $status = $response->getStatusCode();
+                if ($status !== 429 && $status !== 503) {
+                    return $response;
+                }
+                if (!$this->retryInitiationBackpressure
+                    || $attempt >= $this->maxAttempts
+                    || !self::rewind($request, $bodyStart)
+                ) {
+                    throw $this->backpressure($response, $attempt);
+                }
+
+                $options['delay'] = $this->delayMs($attempt, $response);
+                return $this->initiatingAttempt($handler, $request, $options, $attempt + 1, $bodyStart);
+            },
+        );
+    }
+
+    /**
+     * Whether the request is an initiating call: createProcessInstance, deployResource,
+     * publishMessage or broadcastSignal.
+     */
+    public static function isInitiatingCall(RequestInterface $request): bool
+    {
+        if (strtoupper($request->getMethod()) !== 'POST') {
+            return false;
+        }
+        return preg_match(self::INITIATING_CALL, rtrim($request->getUri()->getPath(), '/')) === 1;
     }
 
     /**
@@ -316,32 +377,55 @@ final class RetryMiddleware
 
     private function exhaustedByResponse(ResponseInterface $response, int $attempts): RetryExhaustedException
     {
+        [$message, $contents, $problem] = $this->describeFailure($response, $attempts);
+        $exception = new RetryExhaustedException($message, $response->getStatusCode(), $attempts, $response->getHeaders(), $contents);
+        self::attachProblem($exception, $problem);
+
+        return $exception;
+    }
+
+    private function backpressure(ResponseInterface $response, int $attempts): BackpressureException
+    {
+        [$message, $contents, $problem] = $this->describeFailure($response, $attempts, 'Backpressure: ');
+        $exception = new BackpressureException($message, $response->getStatusCode(), $attempts, $response->getHeaders(), $contents);
+        self::attachProblem($exception, $problem);
+
+        return $exception;
+    }
+
+    /**
+     * @return array{string, string, mixed} Message, (bounded) body and decoded body.
+     */
+    private function describeFailure(ResponseInterface $response, int $attempts, string $prefix = ''): array
+    {
         $status = $response->getStatusCode();
-        // Only 429 can get here with an oversized body (500/503 are classified within the
-        // limit); the exception carries the first MAX_CLASSIFIED_BODY_BYTES bytes of it.
+        // The body may be oversized (a 429 is never classified by body); the exception
+        // carries the first MAX_CLASSIFIED_BODY_BYTES bytes of it.
         [, $contents] = self::readBounded($response);
         $contents = substr($contents, 0, self::MAX_CLASSIFIED_BODY_BYTES);
-        $problem = json_decode($contents, true);
-        $title = is_array($problem) && is_string($problem['title'] ?? null) ? $problem['title'] : null;
-
-        $exception = new RetryExhaustedException(
-            sprintf('[%d] Request failed after %d attempts%s', $status, $attempts, $title !== null ? " ($title)" : ''),
+        $decoded = json_decode($contents, true);
+        $title = is_array($decoded) && is_string($decoded['title'] ?? null) ? $decoded['title'] : null;
+        $message = sprintf(
+            '[%d] %sRequest failed after %d attempt%s%s',
             $status,
+            $prefix,
             $attempts,
-            $response->getHeaders(),
-            $contents,
+            $attempts === 1 ? '' : 's',
+            $title !== null ? " ($title)" : '',
         );
+
+        return [$message, $contents, json_decode($contents)];
+    }
+
+    private static function attachProblem(\Camunda\Orchestration\Api\ApiException $exception, mixed $problem): void
+    {
         // The generated response parsers never see an exhausted response, so populate the
         // deserialized problem here, as they do for any other error response.
         try {
-            $exception->setResponseObject(
-                ObjectSerializer::deserialize(json_decode($contents), ProblemDetail::class, []),
-            );
+            $exception->setResponseObject(ObjectSerializer::deserialize($problem, ProblemDetail::class, []));
         } catch (\Throwable) {
             // Non-problem error bodies stay available through getResponseBody().
         }
-
-        return $exception;
     }
 
     private function delayMs(int $failedAttempt, ?ResponseInterface $response): int

@@ -54,6 +54,7 @@ final class ConfigResolver
         'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS',
         'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED',
         'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS',
+        'CAMUNDA_SDK_INITIATION_RETRY_BACKPRESSURE',
         'CAMUNDA_MTLS_CERT_PATH',
         'CAMUNDA_MTLS_KEY_PATH',
         'CAMUNDA_MTLS_CA_PATH',
@@ -95,6 +96,7 @@ final class ConfigResolver
             ['variable' => 'CAMUNDA_SDK_HTTP_RETRY_MAX_DELAY_MS', 'default' => '2000', 'description' => 'Maximum delay cap in milliseconds for HTTP retry backoff.'],
             ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_UNFENCED', 'default' => 'off', 'description' => 'Whether `failJob`/`throwError` without a job lease token are retried after an unknown outcome (504, timeout, reset after send). `off`: never. `within-lease`: only until the job deadline minus `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`. Leased commands and `completeJob` are always retried. A job worker option overrides it.'],
             ['variable' => 'CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS', 'default' => '2000', 'description' => 'Safety margin in milliseconds before the job deadline at which `within-lease` retries stop.'],
+            ['variable' => 'CAMUNDA_SDK_INITIATION_RETRY_BACKPRESSURE', 'default' => 'off', 'description' => 'Whether initiating calls (`createProcessInstance`, `deployResource`, `publishMessage`, `broadcastSignal`) are retried on HTTP 429 / 503. `off`: they are sent once and raise `BackpressureException`, so the SDK never queues work on the producer path. `on`: they are retried with the `CAMUNDA_SDK_HTTP_RETRY_*` backoff and budget, and raise `BackpressureException` when it is spent.'],
             ['variable' => 'CAMUNDA_MTLS_CERT_PATH', 'default' => '', 'description' => 'Path to the client certificate for mutual TLS. Use ECDSA P-384 or RSA-3072+ keys (CNSA 1.0); P-256 or RSA under 3072 bits logs a warning but still connects.'],
             ['variable' => 'CAMUNDA_MTLS_KEY_PATH', 'default' => '', 'description' => 'Path to the client private key for mutual TLS. Use ECDSA P-384 or RSA-3072+ (CNSA 1.0).'],
             ['variable' => 'CAMUNDA_MTLS_CA_PATH', 'default' => '', 'description' => 'Path to the CA bundle used to verify the server certificate. For a private CA use ECDSA P-384 or RSA-3072+ (Chrome distrusts P-256 CA keys from 2027-03-15); the SDK still accepts any chain.'],
@@ -151,6 +153,7 @@ final class ConfigResolver
             jobCommandRetryUnfencedFailAndError: self::resolveUnfenced($merged),
             jobCommandRetryLeaseMarginMs: self::resolveLeaseMargin($merged),
             bearerToken: $bearerToken,
+            retryInitiationBackpressure: self::resolveInitiationRetryBackpressure($merged),
         );
     }
 
@@ -332,6 +335,27 @@ final class ConfigResolver
         }
 
         return (int) $raw;
+    }
+
+    /**
+     * `on` / `off` (also `true` / `false`); off by default.
+     *
+     * @param array<string, string> $merged
+     */
+    private static function resolveInitiationRetryBackpressure(array $merged): bool
+    {
+        $raw = self::value($merged, 'CAMUNDA_SDK_INITIATION_RETRY_BACKPRESSURE');
+        if ($raw === null) {
+            return false;
+        }
+
+        return match (strtolower(trim($raw))) {
+            'on', 'true' => true,
+            'off', 'false' => false,
+            default => throw new ConfigurationException(
+                "CAMUNDA_SDK_INITIATION_RETRY_BACKPRESSURE must be one of on, off (got \"$raw\")."
+            ),
+        };
     }
 
     /**

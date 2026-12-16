@@ -426,7 +426,7 @@ final class HttpRetryMiddlewareTest extends TestCase
     {
         $this->send(
             [self::problem(429, 'RESOURCE_EXHAUSTED'), new Response(204)],
-            new Request('POST', 'http://cluster/v2/process-instances', ['Content-Type' => 'application/json'], '{"a":1}'),
+            new Request('POST', 'http://cluster/v2/process-instances/search', ['Content-Type' => 'application/json'], '{"a":1}'),
         );
 
         self::assertCount(2, $this->calls);
@@ -446,7 +446,7 @@ final class HttpRetryMiddlewareTest extends TestCase
 
         $this->send(
             [self::problem(429, 'RESOURCE_EXHAUSTED'), self::problem(429, 'RESOURCE_EXHAUSTED'), new Response(204)],
-            new Request('POST', 'http://cluster/v2/process-instances', [], $body),
+            new Request('POST', 'http://cluster/v2/process-instances/search', [], $body),
         );
 
         self::assertSame(['PAYLOAD', 'PAYLOAD', 'PAYLOAD'], array_column($this->calls, 'body'));
@@ -466,11 +466,11 @@ final class HttpRetryMiddlewareTest extends TestCase
         self::assertSame(['PAYLOAD', 'PAYLOAD'], array_column($this->calls, 'body'));
     }
 
-    public function testPostBackpressureIsRetriedBecauseTheRequestWasRejectedUnprocessed(): void
+    public function testNonInitiatingPostBackpressureIsRetriedBecauseTheRequestWasRejectedUnprocessed(): void
     {
         $response = $this->send(
             [self::problem(503, 'RESOURCE_EXHAUSTED'), new Response(200)],
-            new Request('POST', 'http://cluster/v2/process-instances', [], '{}'),
+            new Request('POST', 'http://cluster/v2/process-instances/search', [], '{}'),
         );
 
         self::assertSame(200, $response->getStatusCode());
