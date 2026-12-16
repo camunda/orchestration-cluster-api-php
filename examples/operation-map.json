@@ -1798,5 +1798,12 @@
       "region": "SearchCases",
       "label": "Search cases"
     }
+  ],
+  "getCase": [
+    {
+      "file": "case.php",
+      "region": "GetCase",
+      "label": "Get a case"
+    }
   ]
 }
