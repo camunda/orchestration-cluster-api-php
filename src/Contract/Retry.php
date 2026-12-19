@@ -27,6 +27,18 @@ final class Retry
         return $status === 429 || $status === 503;
     }
 
+    /** The server rejected the call before applying it (429 / 503): a resend is always safe. */
+    public static function isNotAppliedStatus(int $status): bool
+    {
+        return $status === 429 || $status === 503;
+    }
+
+    /** The call reached the server and may have been applied (every 5xx except 503). */
+    public static function isOutcomeUnknownStatus(int $status): bool
+    {
+        return $status >= 500 && $status !== 503;
+    }
+
     /** The server certainly did not apply the job command. */
     public static function isJobCommandRetryable(int $status, bool $requestSent): bool
     {
@@ -82,6 +94,8 @@ final class Retry
         bool $fenced = false,
         bool $sawUnknown = false,
         bool $withinCutoff = false,
+        bool $idempotent = true,
+        bool $retryUnknownOutcome = false,
     ): RetryDecision {
         if ($status >= 200 && $status <= 299) {
             return new RetryDecision('done', 'none', 0, $attempt);
@@ -114,10 +128,52 @@ final class Retry
             return self::giveUp($attempt, 'terminal');
         }
 
+        if (!$idempotent) {
+            // Issue 87: a non-idempotent call is resent after an unknown outcome only when
+            // the caller opted in, and once any attempt was unknown it never fails as
+            // Terminal or Exhausted.
+            $unknown = self::isJobCommandOutcomeUnknown($status, $requestSent);
+            $unknownNow = $sawUnknown || $unknown;
+            if (self::isJobCommandRetryable($status, $requestSent)
+                || ($retryUnknownOutcome && self::isRetryableStatus($status) && $unknown)) {
+                if ($mayRetry) {
+                    return $retryNow();
+                }
+
+                return self::giveUp($attempt, $unknownNow ? 'outcomeUnknown' : 'exhausted');
+            }
+
+            return self::giveUp($attempt, $unknownNow ? 'outcomeUnknown' : 'terminal');
+        }
+
         if (self::isRetryableStatus($status)) {
             return $mayRetry ? $retryNow() : self::giveUp($attempt, 'exhausted');
         }
 
         return self::giveUp($attempt, 'terminal');
+    }
+
+    /**
+     * The retry rule of an initiating call (`Initiation_Step`). A 429 / 503 gives up at once
+     * (`terminal`, or `outcomeUnknown` after an earlier unknown attempt) unless the caller
+     * opted in with `$retryBackpressure`; everything else follows the ordinary {@see step()}.
+     */
+    public static function initiationStep(
+        int $attempt,
+        int $status,
+        bool $requestSent,
+        int $maxAttempts,
+        int $baseMs,
+        int $maxDelayMs,
+        bool $sawUnknown = false,
+        bool $idempotent = false,
+        bool $retryUnknownOutcome = false,
+        bool $retryBackpressure = false,
+    ): RetryDecision {
+        if (self::isBackpressureStatus($status) && !$retryBackpressure) {
+            return self::giveUp($attempt, $sawUnknown ? 'outcomeUnknown' : 'terminal');
+        }
+
+        return self::step('ordinary', $attempt, $status, $requestSent, $maxAttempts, $baseMs, $maxDelayMs, 'complete', false, $sawUnknown, false, $idempotent, $retryUnknownOutcome);
     }
 }
