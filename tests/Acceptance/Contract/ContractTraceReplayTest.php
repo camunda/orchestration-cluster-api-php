@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration\Tests\Acceptance\Contract;
 
+use Camunda\Orchestration\Contract\AuthBackoff;
 use Camunda\Orchestration\Contract\BackpressureState;
 use Camunda\Orchestration\Contract\CommandSettle;
 use Camunda\Orchestration\Contract\HandlerDecision;
 use Camunda\Orchestration\Contract\HttpGate;
+use Camunda\Orchestration\Contract\InitiationLimiter;
 use Camunda\Orchestration\Contract\Lease;
 use Camunda\Orchestration\Contract\PermitToken;
+use Camunda\Orchestration\Contract\PollState;
 use Camunda\Orchestration\Contract\Retry;
 use Camunda\Orchestration\Contract\SlotState;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -31,10 +34,13 @@ final class ContractTraceReplayTest extends TestCase
 
     /** Every trace file upstream ships; a new one must be wired here, not silently skipped. */
     private const MACHINES = [
+        'auth.json' => 'auth',
         'backpressure.json' => 'backpressure',
         'handler.json' => 'handler',
         'http_gate.json' => 'httpGate',
+        'initiation.json' => 'initiation',
         'lease.json' => 'lease',
+        'poll.json' => 'poll',
         'retry.json' => 'retry',
         'rpc_gate.json' => 'rpcGate',
         'settle.json' => 'settle',
@@ -101,6 +107,18 @@ final class ContractTraceReplayTest extends TestCase
                 $initial['transport'] === 'falcon' ? 'falcon' : 'rest',
                 self::int($initial['ackTimeoutMs'] ?? 30000),
             ),
+            'auth' => AuthBackoff::make(self::int($initial['baseMs']), self::int($initial['capMs']), self::int($initial['reminderMs'])),
+            'poll' => PollState::make(self::int($initial['pollIntervalMs']), self::int($initial['errorBaseMs']), self::int($initial['errorCapMs'])),
+            'initiation' => [
+                (bool) $initial['enabled']
+                    ? InitiationLimiter::make(
+                        self::int($initial['cap']),
+                        self::oneOf($initial['overflow'], ['failFast', 'block']),
+                        self::int($initial['maxWaitMs']),
+                    )
+                    : new InitiationLimiter(false, self::int($initial['cap']), self::oneOf($initial['overflow'], ['failFast', 'block']), self::int($initial['maxWaitMs'])),
+                HttpGate::make(),
+            ],
             'retry', 'handler' => null,
             default => self::fail("unknown machine $machine"),
         };
@@ -196,7 +214,79 @@ final class ContractTraceReplayTest extends TestCase
                     })(),
                     'backpressure' => [[], $state->onBackpressure(self::int($e['nowMs']))],
                     'healthy' => [[], $state->onHealthy(self::int($e['nowMs']))],
+                    'floorBackoff' => (static function () use ($state): array {
+                        [$min, $max] = $state->floorBackoff();
+
+                        return [['atFloor' => $state->atFloor(), 'minMs' => $min, 'maxMs' => $max], $state];
+                    })(),
                     default => self::fail("httpGate event $type"),
+                };
+            case 'auth':
+                \assert($state instanceof AuthBackoff);
+
+                return $state->step(
+                    self::oneOf($type, ['rejected', 'requestOk', 'transientError', 'probe', 'tick']),
+                    self::int($e['nowMs']),
+                );
+            case 'poll':
+                \assert($state instanceof PollState);
+
+                return match ($type) {
+                    'tick' => [$state->output(self::int($e['elapsedMs'])), $state],
+                    'activateOk' => (static function () use ($state, $e): array {
+                        $next = $state->onActivateOk(self::int($e['nJobs']));
+
+                        return [$next->output(), $next];
+                    })(),
+                    'activateError' => (static function () use ($state, $e): array {
+                        $class = PollState::classifyActivateError(self::int($e['status']));
+                        self::assertSame($e['class'], $class, 'classifyActivateError');
+                        $next = $state->onActivateError($class);
+
+                        return [$next->output(), $next];
+                    })(),
+                    'shouldRepoll' => [['shouldRepoll' => PollState::shouldRepoll(
+                        new SlotState(self::int($e['capacity']), self::int($e['inFlight']), (bool) $e['stopped']),
+                    )], $state],
+                    default => self::fail("poll event $type"),
+                };
+            case 'initiation':
+                \assert(\is_array($state) && $state[0] instanceof InitiationLimiter && $state[1] instanceof HttpGate);
+                [$limiter, $gate] = $state;
+
+                return match ($type) {
+                    'acquire' => (static function () use ($limiter, $gate, $e): array {
+                        [$admission, $next] = $limiter->acquire(self::int($e['waitedMs']));
+
+                        return [['admission' => $admission], [$next, $gate]];
+                    })(),
+                    'release' => [[], [$limiter->release(), $gate]],
+                    'outcome' => (static function () use ($limiter, $gate, $e): array {
+                        [$route, $next] = $gate->routeOutcome(
+                            self::oneOf($e['class'], ['activation', 'initiation', 'exempt']),
+                            self::int($e['status']),
+                            self::int($e['nowMs']),
+                        );
+
+                        return [['route' => $route], [$limiter, $next]];
+                    })(),
+                    'step' => (static function () use ($limiter, $gate, $e, $initial): array {
+                        $d = Retry::initiationStep(
+                            self::int($e['attempt']),
+                            self::int($e['status']),
+                            (bool) $e['requestSent'],
+                            self::int($initial['maxAttempts']),
+                            self::int($initial['baseMs']),
+                            self::int($initial['maxDelayMs']),
+                            (bool) ($e['sawUnknown'] ?? false),
+                            (bool) ($e['idempotent'] ?? false),
+                            (bool) ($e['retryUnknownOutcome'] ?? false),
+                            (bool) ($e['retryBackpressure'] ?? false),
+                        );
+
+                        return [['action' => $d->action, 'reason' => $d->reason, 'delayMs' => $d->delayMs, 'nextAttempt' => $d->nextAttempt], [$limiter, $gate]];
+                    })(),
+                    default => self::fail("initiation event $type"),
                 };
             case 'settle':
                 \assert($state instanceof CommandSettle);
@@ -226,7 +316,12 @@ final class ContractTraceReplayTest extends TestCase
         $status = self::int($e['status'] ?? 0);
 
         return match ($e['type']) {
-            'classifyStatus' => ['isRetryable' => Retry::isRetryableStatus($status), 'isBackpressure' => Retry::isBackpressureStatus($status)],
+            'classifyStatus' => [
+                'isRetryable' => Retry::isRetryableStatus($status),
+                'isBackpressure' => Retry::isBackpressureStatus($status),
+                'notApplied' => Retry::isNotAppliedStatus($status),
+                'outcomeUnknown' => Retry::isOutcomeUnknownStatus($status),
+            ],
             'classifyJobCommand' => [
                 'retryable' => Retry::isJobCommandRetryable($status, (bool) $e['requestSent']),
                 'outcomeUnknown' => Retry::isJobCommandOutcomeUnknown($status, (bool) $e['requestSent']),
@@ -245,6 +340,8 @@ final class ContractTraceReplayTest extends TestCase
                     (bool) ($e['fenced'] ?? false),
                     (bool) ($e['sawUnknown'] ?? false),
                     (bool) ($e['withinCutoff'] ?? false),
+                    (bool) ($e['idempotent'] ?? true),
+                    (bool) ($e['retryUnknownOutcome'] ?? false),
                 );
 
                 return ['action' => $d->action, 'reason' => $d->reason, 'delayMs' => $d->delayMs, 'nextAttempt' => $d->nextAttempt];
@@ -284,6 +381,42 @@ final class ContractTraceReplayTest extends TestCase
                 'healthySinceMs' => $state->healthySinceMs,
                 'hasHealthySince' => $state->hasHealthySince,
                 'generation' => $state->generation,
+                'windowBackpressure' => $state->windowBackpressure,
+                'windowHealthy' => $state->windowHealthy,
+                'lastOutcomeMs' => $state->lastOutcomeMs,
+                'hasLastOutcome' => $state->hasLastOutcome,
+            ],
+            $state instanceof AuthBackoff => [
+                'isRejected' => $state->isRejected,
+                'streak' => $state->streak,
+                'windowMs' => $state->windowMs,
+                'windowStartMs' => $state->windowStartMs,
+                'probeTaken' => $state->probeTaken,
+                'lastLogMs' => $state->lastLogMs,
+            ],
+            $state instanceof PollState => [
+                'pollIntervalMs' => $state->pollIntervalMs,
+                'errorBaseMs' => $state->errorBaseMs,
+                'errorCapMs' => $state->errorCapMs,
+                'streak' => $state->streak,
+                'backoffMs' => $state->backoffMs,
+                'pacing' => $state->pacing,
+                'waitMinMs' => $state->waitMinMs,
+                'waitMaxMs' => $state->waitMaxMs,
+            ],
+            \is_array($state) && $state[0] instanceof InitiationLimiter && $state[1] instanceof HttpGate => [
+                'enabled' => $state[0]->enabled,
+                'cap' => $state[0]->cap,
+                'overflow' => $state[0]->overflow,
+                'maxWaitMs' => $state[0]->maxWaitMs,
+                'inFlight' => $state[0]->inFlight,
+                'activationGate' => [
+                    'unlimited' => $state[1]->unlimited,
+                    'permitsMax' => $state[1]->permitsMaxOrZero(),
+                    'inFlight' => $state[1]->inFlight + $state[1]->carried,
+                    'severity' => $state[1]->severity,
+                    'consecutive' => $state[1]->consecutive,
+                ],
             ],
             $state instanceof CommandSettle => [
                 'phase' => $state->phase,
