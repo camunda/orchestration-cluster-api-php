@@ -8,9 +8,11 @@ use Camunda\Orchestration\Api\Api\JobApi;
 use Camunda\Orchestration\Api\ApiException;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
 use Camunda\Orchestration\Api\Model\JobActivationRequest;
+use Camunda\Orchestration\Api\Model\JobCompletionRequest;
 use Camunda\Orchestration\Api\Model\ProblemDetail;
 use Camunda\Orchestration\Api\Model\TenantFilterEnum;
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Exception\AuthenticationException;
 
 /**
  * A long-polling job worker.
@@ -66,7 +68,7 @@ final class JobWorker
     /**
      * Run the worker loop until {@see stop()} is called or a signal interrupts it.
      *
-     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|null|void)|JobHandler $handler
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
      */
     public function run(callable|JobHandler $handler): void
     {
@@ -98,7 +100,7 @@ final class JobWorker
     /**
      * Activate a single batch of jobs and dispatch them to the handler.
      *
-     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|null|void)|JobHandler $handler
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
      * @return int The number of jobs processed in this poll.
      *
      * @phpstan-impure
@@ -199,7 +201,7 @@ final class JobWorker
      * Dispatch a single job to the handler, turning a throwing handler into a job
      * failure rather than letting it escape the worker.
      *
-     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|null|void)|JobHandler $handler
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
      */
     private function dispatch(callable|JobHandler $handler, ActivatedJobResult $job, ?CamundaClient $client = null): void
     {
@@ -218,7 +220,7 @@ final class JobWorker
     }
 
     /**
-     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|null|void)|JobHandler $handler
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
      */
     private function dispatchTracked(callable|JobHandler $handler, ActivatedJobResult $job, JobActionClient $action, string $jobKey): void
     {
@@ -278,7 +280,13 @@ final class JobWorker
             // Auto-completion sits inside the guard so a handler result that cannot be
             // encoded (a local request-construction error) also becomes a job failure.
             if ($this->options->autoComplete) {
-                $action->complete(\is_array($result) ? $result : []);
+                if ($result instanceof JobCompletionRequest) {
+                    // Issue #233: a handler may return the full completion request
+                    // (variables, result, businessId).
+                    $action->completeWith($result);
+                } else {
+                    $action->complete(\is_array($result) ? $result : []);
+                }
             }
         } catch (\Throwable $throwable) {
             if ($action->hasInterruptedAction()
@@ -340,10 +348,12 @@ final class JobWorker
                 return;
             }
             try {
-                $action->fail(
-                    retries: max(0, $job->getRetries() - 1),
-                    errorMessage: self::failureMessage($throwable),
-                );
+                if ($throwable instanceof JobBpmnErrorException || $throwable instanceof JobFailureException) {
+                    // Issue #233: a typed exception carries its own outcome options.
+                    $this->sendTypedOutcome($action, $job, $throwable);
+                } else {
+                    $this->failMinimal($action, $job, $throwable);
+                }
             } catch (\Throwable $failure) {
                 if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
                     throw $failure;
@@ -352,6 +362,40 @@ final class JobWorker
 
             return;
         }
+    }
+
+    /**
+     * Send a typed-exception outcome, falling back to a minimal retries-minus-one failure when
+     * the typed request cannot be built or serialised locally (e.g. variables holding INF):
+     * nothing was sent, and letting it escape would abort the rest of the batch.
+     * Transport and authentication failures keep propagating unchanged.
+     */
+    private function sendTypedOutcome(JobActionClient $action, ActivatedJobResult $job, JobFailureException|JobBpmnErrorException $throwable): void
+    {
+        try {
+            if ($throwable instanceof JobBpmnErrorException) {
+                $action->errorWith($throwable->toRequest());
+            } else {
+                $action->failWith($throwable->toRequest($job->getRetries()));
+            }
+        } catch (ApiException|AuthenticationException $failure) {
+            throw $failure;
+        } catch (\Throwable $local) {
+            $this->warn(sprintf(
+                'Job %s: could not send the typed job outcome (%s); failing the job instead',
+                (string) $job->getJobKey(),
+                self::failureMessage($local),
+            ));
+            $this->failMinimal($action, $job, $throwable);
+        }
+    }
+
+    private function failMinimal(JobActionClient $action, ActivatedJobResult $job, \Throwable $throwable): void
+    {
+        $action->fail(
+            retries: max(0, $job->getRetries() - 1),
+            errorMessage: self::failureMessage($throwable),
+        );
     }
 
     /**
@@ -438,7 +482,7 @@ final class JobWorker
      * inherited curl handles belong to the parent, and cleaning them up in the child can
      * deadlock (curl's resolver thread pool does not exist after a fork).
      *
-     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|null|void)|JobHandler $handler
+     * @param callable(ActivatedJobResult, JobActionClient): (array<string,mixed>|JobCompletionRequest|null|void)|JobHandler $handler
      */
     private function runChild(callable|JobHandler $handler, ActivatedJobResult $job): never
     {
