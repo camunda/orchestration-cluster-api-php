@@ -1,3 +1,10 @@
+# [11.0.0-alpha.18](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.17...v11.0.0-alpha.18) (2026-12-22)
+
+
+### Features
+
+* add deployResourcesFromFilesForTenant helper ([#315](https://github.com/camunda/orchestration-cluster-api-php/issues/315)) ([9bb427c](https://github.com/camunda/orchestration-cluster-api-php/commit/9bb427cb5560c94de86ebdc8eb6e35bbcbb82281)), closes [#305](https://github.com/camunda/orchestration-cluster-api-php/issues/305) [#305](https://github.com/camunda/orchestration-cluster-api-php/issues/305)
+
 # [11.0.0-alpha.17](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.16...v11.0.0-alpha.17) (2026-12-16)
 
 
