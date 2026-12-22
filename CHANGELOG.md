@@ -1,3 +1,10 @@
+# [10.5.0](https://github.com/camunda/orchestration-cluster-api-php/compare/v10.4.0...v10.5.0) (2026-12-22)
+
+
+### Features
+
+* **worker:** backport job exceptions and failWith/errorWith/completeWith to stable/10 ([#316](https://github.com/camunda/orchestration-cluster-api-php/issues/316)) ([c120e7e](https://github.com/camunda/orchestration-cluster-api-php/commit/c120e7eb4762a74362380364c6719a39f85f77eb)), closes [#234](https://github.com/camunda/orchestration-cluster-api-php/issues/234) [#233](https://github.com/camunda/orchestration-cluster-api-php/issues/233) [#233](https://github.com/camunda/orchestration-cluster-api-php/issues/233) [#233](https://github.com/camunda/orchestration-cluster-api-php/issues/233)
+
 # [10.4.0](https://github.com/camunda/orchestration-cluster-api-php/compare/v10.3.0...v10.4.0) (2026-12-07)
 
 
