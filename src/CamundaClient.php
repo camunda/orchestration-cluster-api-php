@@ -19,6 +19,7 @@ use Camunda\Orchestration\Exception\ConfigurationException;
 use Camunda\Orchestration\Http\HttpClientFactory;
 use Camunda\Orchestration\Http\JobCommandTrackingClient;
 use Camunda\Orchestration\Http\ProcessGuardedClient;
+use Camunda\Orchestration\Semantic\TenantId;
 use Camunda\Orchestration\Worker\JobActionClient;
 use Camunda\Orchestration\Worker\JobCommandRetryPolicy;
 use Camunda\Orchestration\Worker\JobWorker;
@@ -239,6 +240,21 @@ final class CamundaClient
      */
     public function deployResourcesFromFiles(string ...$paths): DeploymentResult|ProblemDetail
     {
+        return $this->deployResourcesFromFilesForTenant($this->config->defaultTenantId(), ...$paths);
+    }
+
+    /**
+     * Deploy one or more BPMN/DMN/Form resources from the filesystem to a given tenant.
+     *
+     * Like `deployResourcesFromFiles()`, but sends `$tenantId` instead of the
+     * configured default tenant, so one client can deploy to several tenants.
+     *
+     * @param TenantId|string $tenantId The tenant to deploy to.
+     * @param string ...$paths Absolute or relative paths to resource files.
+     * @throws ConfigurationException If a path cannot be read.
+     */
+    public function deployResourcesFromFilesForTenant(TenantId|string $tenantId, string ...$paths): DeploymentResult|ProblemDetail
+    {
         if ($paths === []) {
             throw new ConfigurationException('deployResourcesFromFiles() requires at least one file path.');
         }
@@ -250,11 +266,9 @@ final class CamundaClient
             $resources[] = new \SplFileObject($path, 'r');
         }
 
-        $tenantId = $this->config->defaultTenantId();
-
         /** @var ResourceApi $resourceApi */
         $resourceApi = $this->api(ResourceApi::class);
-        return $resourceApi->createDeployment($resources, $tenantId);
+        return $resourceApi->createDeployment($resources, $tenantId instanceof TenantId ? $tenantId->value() : $tenantId);
     }
 
     /**

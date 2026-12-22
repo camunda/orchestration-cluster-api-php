@@ -11,6 +11,7 @@ use Camunda\Orchestration\Config\CamundaConfiguration;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Exception\ConfigurationException;
 use Camunda\Orchestration\Http\HttpClientFactory;
+use Camunda\Orchestration\Semantic\TenantId;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Promise\PromiseInterface;
 
@@ -124,6 +125,22 @@ final class CamundaAsyncClient
      */
     public function deployResourcesFromFilesAsync(string ...$paths): PromiseInterface
     {
+        return $this->deployResourcesFromFilesForTenantAsync($this->config->defaultTenantId(), ...$paths);
+    }
+
+    /**
+     * Deploy one or more BPMN/DMN/Form resources from the filesystem to a given tenant, asynchronously.
+     *
+     * Like `deployResourcesFromFilesAsync()`, but sends `$tenantId` instead of the
+     * configured default tenant, so one client can deploy to several tenants.
+     *
+     * @param TenantId|string $tenantId The tenant to deploy to.
+     * @param string ...$paths Absolute or relative paths to resource files.
+     * @return PromiseInterface Resolves to a `DeploymentResult`.
+     * @throws ConfigurationException If a path cannot be read.
+     */
+    public function deployResourcesFromFilesForTenantAsync(TenantId|string $tenantId, string ...$paths): PromiseInterface
+    {
         if ($paths === []) {
             throw new ConfigurationException('deployResourcesFromFilesAsync() requires at least one file path.');
         }
@@ -135,10 +152,8 @@ final class CamundaAsyncClient
             $resources[] = new \SplFileObject($path, 'r');
         }
 
-        $tenantId = $this->config->defaultTenantId();
-
         /** @var ResourceApi $resourceApi */
         $resourceApi = $this->api(ResourceApi::class);
-        return $resourceApi->createDeploymentAsync($resources, $tenantId);
+        return $resourceApi->createDeploymentAsync($resources, $tenantId instanceof TenantId ? $tenantId->value() : $tenantId);
     }
 }
