@@ -12,6 +12,7 @@ use Camunda\Orchestration\Api\Model\JobCompletionRequest;
 use Camunda\Orchestration\Api\Model\ProblemDetail;
 use Camunda\Orchestration\Api\Model\TenantFilterEnum;
 use Camunda\Orchestration\CamundaClient;
+use Camunda\Orchestration\Exception\AuthenticationException;
 
 /**
  * A long-polling job worker.
@@ -347,17 +348,11 @@ final class JobWorker
                 return;
             }
             try {
-                if ($throwable instanceof JobBpmnErrorException) {
-                    // Issue #233: a typed BPMN error carries its code, message and variables.
-                    $action->errorWith($throwable->toRequest());
-                } elseif ($throwable instanceof JobFailureException) {
-                    // Issue #233: a typed failure carries retries, back-off and variables.
-                    $action->failWith($throwable->toRequest($job->getRetries()));
+                if ($throwable instanceof JobBpmnErrorException || $throwable instanceof JobFailureException) {
+                    // Issue #233: a typed exception carries its own outcome options.
+                    $this->sendTypedOutcome($action, $job, $throwable);
                 } else {
-                    $action->fail(
-                        retries: max(0, $job->getRetries() - 1),
-                        errorMessage: self::failureMessage($throwable),
-                    );
+                    $this->failMinimal($action, $job, $throwable);
                 }
             } catch (\Throwable $failure) {
                 if (!$this->absorbJobCommandFailure($failure, $job, $action)) {
@@ -367,6 +362,40 @@ final class JobWorker
 
             return;
         }
+    }
+
+    /**
+     * Send a typed-exception outcome, falling back to a minimal retries-minus-one failure when
+     * the typed request cannot be built or serialised locally (e.g. variables holding INF):
+     * nothing was sent, and letting it escape would abort the rest of the batch.
+     * Transport and authentication failures keep propagating unchanged.
+     */
+    private function sendTypedOutcome(JobActionClient $action, ActivatedJobResult $job, JobFailureException|JobBpmnErrorException $throwable): void
+    {
+        try {
+            if ($throwable instanceof JobBpmnErrorException) {
+                $action->errorWith($throwable->toRequest());
+            } else {
+                $action->failWith($throwable->toRequest($job->getRetries()));
+            }
+        } catch (ApiException|AuthenticationException $failure) {
+            throw $failure;
+        } catch (\Throwable $local) {
+            $this->warn(sprintf(
+                'Job %s: could not send the typed job outcome (%s); failing the job instead',
+                (string) $job->getJobKey(),
+                self::failureMessage($local),
+            ));
+            $this->failMinimal($action, $job, $throwable);
+        }
+    }
+
+    private function failMinimal(JobActionClient $action, ActivatedJobResult $job, \Throwable $throwable): void
+    {
+        $action->fail(
+            retries: max(0, $job->getRetries() - 1),
+            errorMessage: self::failureMessage($throwable),
+        );
     }
 
     /**

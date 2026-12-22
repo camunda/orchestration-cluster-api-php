@@ -182,6 +182,24 @@ final class JobCommandFieldCoverageTest extends TestCase
         }
     }
 
+    /** Unencodable variables in a typed exception fall back to a minimal failure and keep the batch going. */
+    public function testTypedExceptionWithUnencodableVariablesFallsBackToFailure(): void
+    {
+        foreach ([new JobFailureException('boom', 1, 0, ['v' => INF]), new JobBpmnErrorException('E', 'boom', ['v' => INF])] as $exception) {
+            $http = new RecordingGuzzle();
+            $worker = $http->client([JobFixtures::activation('7'), new Response(204)])
+                ->createJobWorker(new JobWorkerOptions(type: 'greet'));
+            $worker->pollOnce(static function () use ($exception): never {
+                throw $exception;
+            });
+            self::assertCount(2, $http->requests);
+            self::assertStringEndsWith('/failure', $http->requests[1]->getUri()->getPath());
+            $body = $http->jsonBody(1);
+            self::assertSame(2, $body['retries'] ?? null);
+            self::assertArrayNotHasKey('variables', $body);
+        }
+    }
+
     private static function userTaskResult(): JobResultUserTask
     {
         return (new JobResultUserTask())->setType('userTask')->setDenied(true)->setDeniedReason('no');
