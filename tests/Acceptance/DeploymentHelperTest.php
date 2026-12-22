@@ -6,6 +6,7 @@ namespace Camunda\Orchestration\Tests\Acceptance;
 
 use Camunda\Orchestration\Api\Model\DeploymentResult;
 use Camunda\Orchestration\Api\Model\DocumentMetadata;
+use Camunda\Orchestration\CamundaAsyncClient;
 use Camunda\Orchestration\CamundaClient;
 use Camunda\Orchestration\Config\ConfigResolver;
 use Camunda\Orchestration\Semantic\TenantId;
@@ -13,6 +14,7 @@ use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 
@@ -97,6 +99,68 @@ final class DeploymentHelperTest extends TestCase
         self::assertCount(1, $this->requests);
         $body = (string) $this->requests[0]->getBody();
         $this->assertRepeatedResourceParts($body);
+        self::assertStringContainsString("\r\nother\r\n", $body);
+        self::assertStringNotContainsString("\r\nacme\r\n", $body);
+    }
+
+    /** @return iterable<string, array{TenantId|string}> */
+    public static function tenantInputs(): iterable
+    {
+        yield 'TenantId' => [TenantId::of('other')];
+        yield 'string' => ['other'];
+    }
+
+    #[DataProvider('tenantInputs')]
+    public function testAsyncDeploymentHelperForTenantSendsGivenTenantInsteadOfDefault(TenantId|string $tenantId): void
+    {
+        $client = CamundaAsyncClient::fromConfiguration(
+            ConfigResolver::resolve(
+                overrides: [
+                    'CAMUNDA_AUTH_STRATEGY' => 'NONE',
+                    'CAMUNDA_TENANT_ID' => 'acme',
+                ],
+                environment: [],
+            ),
+            $this->httpClient(new Response(
+                200,
+                ['Content-Type' => 'application/json'],
+                (string) json_encode([
+                    'deploymentKey' => '2251799813685249',
+                    'tenantId' => 'other',
+                    'deployments' => [],
+                ]),
+            )),
+        );
+
+        $deployment = $client->deployResourcesFromFilesForTenantAsync($tenantId, ...$this->resourcePaths)->wait();
+
+        self::assertInstanceOf(DeploymentResult::class, $deployment);
+        self::assertCount(1, $this->requests);
+        $body = (string) $this->requests[0]->getBody();
+        $this->assertRepeatedResourceParts($body);
+        self::assertStringContainsString("\r\nother\r\n", $body);
+        self::assertStringNotContainsString("\r\nacme\r\n", $body);
+    }
+
+    #[DataProvider('tenantInputs')]
+    public function testSyncDeploymentHelperForTenantAcceptsTenantIdAndString(TenantId|string $tenantId): void
+    {
+        $client = CamundaClient::fromConfiguration(
+            ConfigResolver::resolve(
+                overrides: ['CAMUNDA_AUTH_STRATEGY' => 'NONE', 'CAMUNDA_TENANT_ID' => 'acme'],
+                environment: [],
+            ),
+            $this->httpClient(new Response(
+                200,
+                ['Content-Type' => 'application/json'],
+                (string) json_encode(['deploymentKey' => '2251799813685249', 'tenantId' => 'other', 'deployments' => []]),
+            )),
+        );
+
+        $client->deployResourcesFromFilesForTenant($tenantId, ...$this->resourcePaths);
+
+        self::assertCount(1, $this->requests);
+        $body = (string) $this->requests[0]->getBody();
         self::assertStringContainsString("\r\nother\r\n", $body);
         self::assertStringNotContainsString("\r\nacme\r\n", $body);
     }
