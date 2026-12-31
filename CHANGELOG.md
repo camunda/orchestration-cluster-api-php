@@ -1,3 +1,10 @@
+# [11.0.0-alpha.19](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.18...v11.0.0-alpha.19) (2026-12-31)
+
+
+### Features
+
+* **worker:** add tenantFilter option to the job worker ([#329](https://github.com/camunda/orchestration-cluster-api-php/issues/329)) ([95e7fee](https://github.com/camunda/orchestration-cluster-api-php/commit/95e7feeef5277b546a420813e3b0185b307e3df0)), closes [#328](https://github.com/camunda/orchestration-cluster-api-php/issues/328)
+
 # [11.0.0-alpha.18](https://github.com/camunda/orchestration-cluster-api-php/compare/v11.0.0-alpha.17...v11.0.0-alpha.18) (2026-12-22)
 
 
