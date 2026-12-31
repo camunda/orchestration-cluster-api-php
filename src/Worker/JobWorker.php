@@ -344,15 +344,16 @@ final class JobWorker
             $request->setFetchVariable($this->options->fetchVariables);
         }
         // An explicit worker tenant list wins; otherwise activate for the client's
-        // default tenant(s) — `<default>` when none is configured (issue #138).
-        $tenantIds = $this->options->tenantIds !== []
-            ? $this->options->tenantIds
-            : $this->client->configuration()->defaultJobTenantIds();
-        $request->setTenantIds($tenantIds);
-        // Tenant-scoped activation requires the explicit PROVIDED filter — the spec
-        // default only applies when the field is sent, and unset optional fields are
-        // omitted from the request body (issue #53).
-        $request->setTenantFilter(TenantFilterEnum::PROVIDED);
+        // default tenant(s) — `<default>` when none is configured (issue #138). With
+        // the ASSIGNED filter the server picks the tenants, so no default is added.
+        if ($this->options->tenantIds !== []) {
+            $request->setTenantIds($this->options->tenantIds);
+        } elseif ($this->options->tenantFilter === TenantFilterEnum::PROVIDED) {
+            $request->setTenantIds($this->client->configuration()->defaultJobTenantIds());
+        }
+        // Always sent, also when PROVIDED: the spec default only applies when the field
+        // is sent, and unset optional fields are omitted from the body (issue #53).
+        $request->setTenantFilter($this->options->tenantFilter);
         if ($this->options->withLease !== null) {
             $request->setWithLease($this->options->withLease);
         }
