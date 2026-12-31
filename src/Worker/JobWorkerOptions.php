@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Camunda\Orchestration\Worker;
 
+use Camunda\Orchestration\Api\Model\TenantFilterEnum;
 use Camunda\Orchestration\Config\UnfencedFailAndError;
 use Psr\Log\LoggerInterface;
 
@@ -22,7 +23,8 @@ final class JobWorkerOptions
      * @param int $pollIntervalMs Delay between polls when the previous poll returned no jobs.
      * @param bool $forked Fork a child process per job (requires ext-pcntl).
      * @param string|null $workerName Worker name reported to the broker.
-     * @param list<string> $tenantIds Tenants to activate jobs for (empty = default).
+     * @param list<string> $tenantIds Tenants to activate jobs for (empty = the client's default
+     *        tenants, or none with `TenantFilterEnum::ASSIGNED`).
      * @param LoggerInterface|null $logger Receives worker warnings, e.g. a job command whose
      *        outcome is unknown (default: PHP's `error_log()`).
      * @param bool|null $withLease Activate jobs with a lease (`withLease`), so every job command
@@ -33,6 +35,9 @@ final class JobWorkerOptions
      *        (`CAMUNDA_JOB_COMMAND_RETRY_UNFENCED`) for this worker.
      * @param int|null $leaseMarginMs Margin before the job deadline at which `within-lease`
      *        retries stop; overrides `CAMUNDA_JOB_COMMAND_RETRY_LEASE_MARGIN_MS`.
+     * @param TenantFilterEnum $tenantFilter `PROVIDED` activates jobs for `$tenantIds`; `ASSIGNED`
+     *        activates jobs for every tenant assigned to the authenticated principal, whatever
+     *        `$tenantIds` holds.
      */
     public function __construct(
         public readonly string $type,
@@ -49,6 +54,7 @@ final class JobWorkerOptions
         public readonly ?bool $withLease = null,
         public readonly ?UnfencedFailAndError $unfencedFailAndError = null,
         public readonly ?int $leaseMarginMs = null,
+        public readonly TenantFilterEnum $tenantFilter = TenantFilterEnum::PROVIDED,
     ) {
     }
 }

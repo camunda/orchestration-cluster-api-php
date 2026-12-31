@@ -485,6 +485,10 @@ When `ext-pcntl` is available and `forked: true` is set, each job is processed i
 
 Each child builds its own HTTP client before it runs the handler, so children never share the parent's keep-alive connections. With `ext-posix` also loaded, a child ends without running the parent's destructors; without it the child falls back to `exit()`, which runs them, so install `ext-posix` alongside `ext-pcntl` for forked mode. If your handler makes further API calls, use `$action->client()`: in forked mode that is the child's own client. A `CamundaClient` captured from the parent would send its requests over the parent's connection, where concurrent children read each other's responses. For clients that have an HTTP client factory (those built with `CamundaClient::fromEnvironment()` or `fromConfiguration()` without a custom HTTP client, or with a factory passed as the third constructor argument), the SDK detects this: the first time such a client is used in a process other than the one that built it, it raises one `E_USER_WARNING` (per client, per process) naming the fix, and the request still goes ahead. If you pass your own Guzzle client without a factory (`new CamundaClient($config, $guzzle)` or `fromEnvironment([], $guzzle)`), children keep using the client you passed and the warning is not raised — pass a factory as the third constructor argument (`new CamundaClient($config, $guzzle, fn () => new GuzzleClient(...))`) to give each child its own transport and enable the check.
 
+### Tenants
+
+By default a worker activates jobs for the client's configured tenants (`CAMUNDA_TENANT_IDS` or `CAMUNDA_TENANT_ID`, else `<default>`). Pass `tenantIds: ['acme']` in `JobWorkerOptions` to choose others. To activate jobs for every tenant assigned to the authenticated principal, pass `tenantFilter: TenantFilterEnum::ASSIGNED` (from `Camunda\Orchestration\Api\Model`); tenant ids are not used in that case.
+
 ### When a handler throws
 
 If your handler throws, the worker catches the `Throwable` and fails the job for you, then carries on: the remaining jobs of the batch are still dispatched and the poll loop keeps running, so one bad job never stops the worker.

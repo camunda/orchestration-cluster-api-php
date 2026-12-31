@@ -154,6 +154,16 @@ final class DefaultTenantTest extends TestCase
         self::assertSame('PROVIDED', $body['tenantFilter'] ?? null);
     }
 
+    public function testJobWorkerAssignedFilterSendsNoDefaultTenants(): void
+    {
+        $this->client(['CAMUNDA_TENANT_IDS' => 'a,b'], '{"jobs":[]}')
+            ->createJobWorker(new JobWorkerOptions(type: 't', tenantFilter: TenantFilterEnum::ASSIGNED))
+            ->pollOnce(static fn () => []);
+        $body = $this->body();
+        self::assertSame('ASSIGNED', $body['tenantFilter'] ?? null);
+        self::assertArrayNotHasKey('tenantIds', $body);
+    }
+
     public function testSearchSendsNoTenant(): void
     {
         $this->client(['CAMUNDA_TENANT_ID' => 'acme'])->searchProcessInstances(new ProcessInstanceSearchQuery());

@@ -6,6 +6,7 @@ namespace Camunda\Orchestration\Tests\Acceptance\Runtime;
 
 use Camunda\Orchestration\Api\ApiException;
 use Camunda\Orchestration\Api\Model\ActivatedJobResult;
+use Camunda\Orchestration\Api\Model\TenantFilterEnum;
 use Camunda\Orchestration\Tests\Support\JobFixtures;
 use Camunda\Orchestration\Tests\Support\RecordingGuzzle;
 use Camunda\Orchestration\Worker\JobActionClient;
@@ -208,6 +209,7 @@ final class JobWorkerBehaviourTest extends TestCase
         self::assertFalse($options->forked);
         self::assertNull($options->workerName);
         self::assertSame([], $options->tenantIds);
+        self::assertSame(TenantFilterEnum::PROVIDED, $options->tenantFilter);
     }
 
     // ------------------------------------------------------------------ handler failures
